@@ -92,6 +92,8 @@ side_cycle() { # id next|prev → the neighbouring tab, wrapping around
   printf '%s' "$out"
 }
 
+# Fails when there is no terminal left to read from (the pane was killed): callers in
+# a loop must stop then, or they spin at full speed. bash's read gives EOF/EIO at once.
 wait_key() { printf '\n%s%s%s' "$D" "${1:-press any key to retry}" "$R"; IFS= read -rsn1 _; }
 
 in_git_repo() { git -C "$1" rev-parse --git-dir >/dev/null 2>&1; }
@@ -218,8 +220,10 @@ cmd_side_pane() {
     start=$(date +%s)
     clear
     "mode_run_$mode" "$id" "$dir"
-    # something crashed instantly: don't spin
-    [ $(( $(date +%s) - start )) -lt 1 ] && wait_key "exited immediately — press any key to restart"
+    # something crashed instantly: don't spin. No terminal to wait on: the pane is gone.
+    if [ $(( $(date +%s) - start )) -lt 1 ]; then
+      wait_key "exited immediately — press any key to restart" || exit 0
+    fi
   done
 }
 

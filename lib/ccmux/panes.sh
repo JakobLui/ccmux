@@ -24,7 +24,7 @@ cmd_claude_pane() {
       printf '   %sn%s  start a new conversation\n' "$B" "$R"
       printf '   %ss%s  open a shell here\n' "$B" "$R"
       printf '   %sx%s  close this session\n\n' "$B" "$R"
-      IFS= read -rsn1 k
+      IFS= read -rsn1 k || exit 0 # no terminal left: the pane is gone
       case $k in
         r) mode=resume; break ;;
         n) mode=new; break ;;

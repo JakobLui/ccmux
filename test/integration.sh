@@ -235,5 +235,10 @@ section "stop"
 check_not "server is gone" eval 'tm has-session 2>/dev/null'
 is "no sessions left on disk" "$(ls "$ST/agents" 2>/dev/null | wc -l | tr -d ' ')" 0
 check_not "no lock left behind" test -d "$ST/lock"
+# A pane program whose terminal is gone must exit, not loop on a failing read.
+SELF_PATH=$(cd "$HERE/../bin" && pwd -P)/ccmux
+leftover() { ps -eo args | grep -F "$SELF_PATH _" | grep -v grep >/dev/null; }
+noleft() { ! leftover; }
+check "no pane program outlives the server" wait_for 5 noleft
 
 finish
