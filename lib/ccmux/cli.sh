@@ -44,7 +44,8 @@ usage:
   ccmux [dir] [-n name] [-- claude args]   start / attach (new session if dir given)
   ccmux new [dir] [-n name] [-r id] [-- args]  add a session (-r: resume conversation id)
   ccmux history                            past conversations, newest first
-  ccmux resume <id>                        continue one as a session in its directory
+  ccmux resume [-f] <id>                   continue one as a session in its directory
+                                           (-f: even if it may be running elsewhere)
   ccmux ls                                 list sessions
   ccmux switch <id> | next | prev | nth N  switch the active session
   ccmux side files|git|diff|shell|next|prev [id]   change the right pane tab

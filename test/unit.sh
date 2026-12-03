@@ -196,6 +196,21 @@ case $OUT in *"› /model opus"*) ok "slash command shown" ;; *) no "slash comma
 case $OUT in *"Looking at it."*"⏵ Bash: List files"*"⏵ Read: /w/a/x.txt"*"Done."*) ok "replies and tool calls in order" ;; *) no "replies and tool calls" "$OUT" ;; esac
 case $OUT in *caveat* | *"TOOL OUTPUT"* | *"secret thoughts"*) no "meta lines, tool output and thinking are hidden" "$OUT" ;; *) ok "meta lines, tool output and thinking are hidden" ;; esac
 
+section "conversations that may still be running"
+RUNNING=$(printf '%s\n' 'claude --settings x --resume sid-a' \
+  '/u/.local/share/claude/versions/2.1 --session-id sid-b --fork-session --resume /p/-w/sid-c.jsonl' \
+  'claude --resume=sid-d' 'vim --resume sid-e' 'claude --resume' | history_running_ids | tr '\n' ' ')
+is "ids named by claude processes; a fork's source and other programs are not" "$RUNNING" "sid-a sid-b sid-d "
+printf '%s\n' sid-a >"$STATE/history_running"
+check "a claude process names it" history_active sid-a 1
+check "written to a moment ago" history_active sid-x "$(date +%s)"
+check_not "neither" history_active sid-x 1
+touch -t 202001010000 "$PJ/-w-b/sid-two.jsonl"
+check_not "the transcript's own time when none is given" history_active sid-two
+touch "$PJ/-w-b/sid-two.jsonl"
+check "a transcript written just now" history_active sid-two
+rm -f "$STATE/history_running"
+
 section "sidebar history section"
 ROWS=40 COLS=30 HOV="" SEL="" HOFF=0
 mkdir -p "$TMP/wa" "$TMP/wb"
@@ -222,6 +237,15 @@ ellipsis T "abc" 4; is "ellipsis leaves short text alone" "$T" "abc"
 age_to T 7200; is "age_to" "$T" 2h
 ROWS=8 sb_render >/dev/null
 is "a short sidebar still renders and keeps the selection" "$SEL" h:sid-one
+plain() { printf '%s' "$BUF" | sed "s/${E}\[[0-9;]*[A-Za-z]//g"; }
+ROWS=40; sb_render >/dev/null
+case $(plain) in *"● active"*) ok "a conversation written to just now is marked active" ;; *) no "marked active" "$(plain)" ;; esac
+printf '%s\t%s\t%s\t%s\t%s\n' 1 sid-one "$TMP/wa" "My name" x >"$STATE/history"
+printf '%s\n' sid-one >"$STATE/history_running"
+sb_load_history; sb_render >/dev/null
+case $(plain) in *"● active"*) ok "one a claude process names is marked active, however old" ;; *) no "running marked" "$(plain)" ;; esac
+rm -f "$STATE/history_running"; sb_load_history; sb_render >/dev/null
+case $(plain) in *"● active"*) no "an old one is not marked" "$(plain)" ;; *) ok "an old one is not marked" ;; esac
 unset CLAUDE_CONFIG_DIR
 
 section "generated files"

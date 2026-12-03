@@ -81,7 +81,9 @@ from the sessions into the history, where ⏎ continues a conversation and `p` r
 
 The history comes from the transcripts Claude Code keeps in `~/.claude/projects` (or
 `$CLAUDE_CONFIG_DIR/projects`). Conversations already open in ccmux and ones where nothing was asked
-are left out. The reader shows prompts, replies and one line per tool call (no tool output), starting
+are left out. One marked `● active` may still be running in another terminal: a `claude` process
+names it (`--resume`/`--session-id`), or it was written to in the last two minutes. Resuming it asks
+first (`ccmux resume -f` skips that), since two claude processes on one conversation both write to it. The reader shows prompts, replies and one line per tool call (no tool output), starting
 at the end; after you quit it, `c` continues the conversation. `CCMUX_HISTORY` sets how many are listed
 (default 40, `0` hides the section). Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default).
 

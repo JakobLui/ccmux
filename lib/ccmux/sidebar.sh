@@ -37,7 +37,10 @@ ellipsis() { # VAR text width — cut to width, marking the cut with …
 sb_load_history() {
   local ts sid dir title f n=0 tab
   tab=$(printf '\t')
-  HS_TS=() HS_SID=() HS_DIR=() HS_TITLE=()
+  HS_TS=() HS_SID=() HS_DIR=() HS_TITLE=() HS_RUN=" "
+  if [ -f "$STATE/history_running" ]; then
+    while IFS= read -r sid; do HS_RUN="$HS_RUN$sid "; done <"$STATE/history_running"
+  fi
   [ -f "$STATE/history" ] || return 0
   while IFS="$tab" read -r ts sid dir title f; do
     [ -d "$dir" ] || continue
@@ -84,9 +87,16 @@ sb_history() {
     ellipsis title "${HS_TITLE[$i]}" $((COLS - 3))
     hv_line "${bgc}${mark}${R}${bgc} ${tcol}${title}" "h:$sid" "$bgc"
     if [ "${HS_DIR[$i]}" = "$HOME" ]; then proj="~"; else proj=${HS_DIR[$i]##*/}; fi
-    age_to age $((now - ts))
-    ellipsis proj "$proj" $((COLS - 14 - ${#age}))
-    line="${bgc}   ${C_IDLE}${proj}${R}${bgc}${D} · ${age}${R}${bgc}"
+    # may still be running in another terminal (see history_active)
+    case $HS_RUN in *" $sid "*) ts=$now ;; esac
+    if [ $((now - ts)) -lt $HISTORY_ACTIVE_SECS ]; then
+      ellipsis proj "$proj" $((COLS - 20))
+      line="${bgc}   ${C_IDLE}${proj}${R}${bgc} ${C_RUN}● active${R}${bgc}"
+    else
+      age_to age $((now - ts))
+      ellipsis proj "$proj" $((COLS - 14 - ${#age}))
+      line="${bgc}   ${C_IDLE}${proj}${R}${bgc}${D} · ${age}${R}${bgc}"
+    fi
     [ $COLS -ge 16 ] && line="$line${E}[$((COLS - 5))G${rcol}read"
     hv_line "$line" "H:$sid" "$bgc"
   done
@@ -199,7 +209,7 @@ sb_sel_valid() {
 sb_open() { # the selected session or past conversation
   case $SEL in
     "") ;;
-    h:*) "$SELF" resume "${SEL#h:}" ;;
+    h:*) "$SELF" _open-past "${SEL#h:}" ;;
     *) "$SELF" switch "$SEL" ;;
   esac
 }
@@ -222,7 +232,7 @@ sb_click() { # x y
     a:*) if [ "$x" -ge $((COLS - 2)) ]; then "$SELF" _confirm-kill "${act#a:}"; else SEL=${act#a:}; "$SELF" switch "$SEL"; fi ;;
     s:*) SEL=${act#s:}; "$SELF" switch "$SEL" ;;
     h:* | H:*) SEL=h:${act#?:}
-      if [ "${act%%:*}" = H ] && [ "$x" -ge $((COLS - 6)) ]; then "$SELF" _read-popup "${SEL#h:}"; else "$SELF" resume "${SEL#h:}"; fi ;;
+      if [ "${act%%:*}" = H ] && [ "$x" -ge $((COLS - 6)) ]; then "$SELF" _read-popup "${SEL#h:}"; else "$SELF" _open-past "${SEL#h:}"; fi ;;
     new) "$SELF" _prompt-new ;;
   esac
 }

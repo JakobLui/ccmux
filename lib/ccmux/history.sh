@@ -12,6 +12,17 @@
 #
 # history_scan writes $STATE/history, newest first, tab-separated:
 #   mtime  session-id  dir  title  transcript (relative to the projects dir)
+# and $STATE/history_running: the ids running claude processes name (see below).
+#
+# A conversation may still be running outside ccmux (in another terminal). Two
+# signs, both checked by history_active:
+#   - a claude process names it: `--resume <id>` or `--session-id <id>` (with
+#     --fork-session, --resume names the conversation it was copied from, which
+#     is not running, so only --session-id counts). Certain, but a plain
+#     `claude` names no id;
+#   - its transcript was written in the last HISTORY_ACTIVE_SECS. Catches plain
+#     `claude` too, but only while it is working.
+HISTORY_ACTIVE_SECS=120
 
 claude_projects() { printf '%s/projects' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; }
 
@@ -75,7 +86,39 @@ history_scan() (
       n=$((n + 1))
     done
   mv -f "$out" "$STATE/history"
+  ps -axo args 2>/dev/null | history_running_ids >"$STATE/.history_running.$$" &&
+    mv -f "$STATE/.history_running.$$" "$STATE/history_running"
 )
+
+# history_running_ids: process command lines on stdin → conversation ids, one per line
+history_running_ids() {
+  awk '
+    /claude/ {
+      fork = index($0, "--fork-session") > 0
+      for (i = 1; i <= NF; i++) {
+        v = ""
+        if (i < NF && ($i == "--session-id" || (!fork && $i == "--resume"))) v = $(i + 1)
+        else if ($i ~ /^--session-id=/ || (!fork && $i ~ /^--resume=/)) { v = $i; sub(/^[^=]*=/, "", v) }
+        if (v == "") continue
+        sub(/.*\//, "", v); sub(/\.jsonl$/, "", v)
+        if (v ~ /^[0-9a-zA-Z-]+$/) print v
+      }
+    }'
+}
+
+# history_active SID [MTIME] — is it perhaps still running elsewhere? Without
+# MTIME the transcript's own is looked up (history_find).
+history_active() {
+  local sid=$1 ts=$2 r
+  if [ -f "$STATE/history_running" ]; then
+    while IFS= read -r r; do [ "$r" = "$sid" ] && return 0; done <"$STATE/history_running"
+  fi
+  if [ -z "$ts" ]; then
+    history_find "$sid" || return 1
+    ts=$(date -r "$H_FILE" +%s 2>/dev/null) || return 1
+  fi
+  [ $(( $(date +%s) - ts )) -lt $HISTORY_ACTIVE_SECS ]
+}
 
 # history_find SID → H_TS H_DIR H_TITLE H_FILE (absolute); returns 1 if unknown.
 # Looks in the cache first, then for the transcript itself (older than the cache).
@@ -104,14 +147,28 @@ history_find() {
 
 # ccmux resume SID: continue a past conversation as a new session (or show the
 # session that already has it open).
+# ccmux resume [-f] SID. One that may still be running elsewhere is only resumed
+# with -f, or after a yes on a terminal: two claude processes on one
+# conversation would both write to it.
 cmd_resume() {
-  local sid=$1 id rec name
+  local force=0 sid id rec name ans
+  [ "$1" = -f ] && { force=1; shift; }
+  sid=$1
   valid_sid "$sid" || { msg "resume: expected a session id (see ccmux history)"; return 1; }
   for id in $(list_agents); do
     aread rec "$id" session_id
     [ "$rec" = "$sid" ] && { cmd_switch "$id"; return; }
   done
   history_find "$sid" || { msg "no conversation $sid"; return 1; }
+  if [ $force = 0 ] && history_active "$sid"; then
+    if [ -t 0 ] && [ -t 1 ]; then
+      printf 'that conversation may still be running in another terminal. resume it here too? [y/N] '
+      read -r ans; case $ans in y | Y | yes) ;; *) return 1 ;; esac
+    else
+      msg "$sid may still be running elsewhere; ccmux resume -f $sid resumes it anyway"
+      return 1
+    fi
+  fi
   [ -d "$H_DIR" ] || { msg "the directory of that conversation is gone: ${H_DIR:-unknown}"; return 1; }
   name=$H_TITLE
   [ -n "$name" ] || name=$(basename "$H_DIR")
@@ -119,14 +176,28 @@ cmd_resume() {
 }
 
 cmd_history() { # list for the terminal
-  local now ts sid dir title f tab
+  local now ts sid dir title f tab age
   tab=$(printf '\t')
   history_scan
   [ -f "$STATE/history" ] || { echo "no past conversations found in $(claude_projects)"; return 0; }
   now=$(date +%s)
   while IFS="$tab" read -r ts sid dir title f; do
-    printf '%s  %4s  %-28s %s\n' "$sid" "$(fmt_age $((now - ts)))" "$(short_path "$dir")" "$title"
+    age=$(fmt_age $((now - ts)))
+    history_active "$sid" "$ts" && age="active"
+    printf '%s  %6s  %-28s %s\n' "$sid" "$age" "$(short_path "$dir")" "$title"
   done <"$STATE/history"
+}
+
+# From the sidebar and the reader: resume, but ask first when it may still be
+# running elsewhere. The prompt has no title in it: tmux expands #{...} in prompts.
+cmd_open_past() { # SID
+  valid_sid "$1" || return 1
+  if history_active "$1"; then
+    t confirm-before -p "this conversation may still be running in another terminal. resume it here too? (y/n)" \
+      "run-shell -b \"$SELFQ resume -f $1\""
+  else
+    cmd_resume "$1"
+  fi
 }
 
 # history_render FILE: the transcript as text: prompts, replies, one line per tool call.
@@ -245,7 +316,7 @@ cmd_read() {
   } | if has less; then less -R +G; else cat; fi
   printf '\n  %sc%s continue this conversation   %sany other key%s close ' "$B" "$R" "$B" "$R"
   IFS= read -rsn1 k
-  [ "$k" = c ] && t run-shell -b "$SELFQ resume $sid"
+  [ "$k" = c ] && t run-shell -b "$SELFQ _open-past $sid"
   return 0
 }
 

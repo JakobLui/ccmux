@@ -218,6 +218,7 @@ section "resume a past conversation"
 mkdir -p "$HOME/.claude/projects/-proj2"
 printf '%s\n' '{"parentUuid":null,"type":"user","message":{"role":"user","content":"hello"},"cwd":"'"$TMP/proj2"'","sessionId":"old-conv"}' \
   '{"type":"ai-title","aiTitle":"Old work","sessionId":"old-conv"}' >"$HOME/.claude/projects/-proj2/old-conv.jsonl"
+touch -t 202001010000 "$HOME/.claude/projects/-proj2/old-conv.jsonl"
 check "ccmux history lists it" eval '"$CCMUX" history | grep -q "^old-conv .*Old work$"'
 "$CCMUX" resume old-conv
 rid=$(gl active)
@@ -229,6 +230,15 @@ check "claude was started with --resume <id>" wait_for 5 resumed
 "$CCMUX" resume old-conv
 is "resuming it again shows the open session" "$(gl active)" "$rid"
 is "instead of opening a second one" "$(ls "$ST/agents" | wc -l | tr -d ' ')" 2
+
+section "a conversation that may still be running elsewhere"
+printf '%s\n' '{"parentUuid":null,"type":"user","message":{"role":"user","content":"hi"},"cwd":"'"$TMP/proj1"'","sessionId":"busy-conv"}' \
+  '{"type":"ai-title","aiTitle":"Busy","sessionId":"busy-conv"}' >"$HOME/.claude/projects/-proj2/busy-conv.jsonl"
+check "ccmux history marks it active" eval '"$CCMUX" history | grep -q "^busy-conv  *active "'
+"$CCMUX" resume busy-conv </dev/null >/dev/null 2>&1
+is "resume without a terminal to ask on leaves it alone" "$(ls "$ST/agents" | wc -l | tr -d ' ')" 2
+"$CCMUX" resume -f busy-conv
+is "resume -f opens it" "$(ag "$(gl active)" session_id)" busy-conv
 
 section "stop"
 "$CCMUX" stop -f

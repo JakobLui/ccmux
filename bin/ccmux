@@ -65,7 +65,7 @@ main() {
     focus) cmd_focus "$1" ;;
     stop | kill-server) cmd_stop "$@" ;;
     history | hist) cmd_history ;;
-    resume) cmd_resume "$1" ;;
+    resume) cmd_resume "$@" ;;
     doctor) cmd_doctor ;;
     help | -h | --help) usage ;;
     version | -v | --version) echo "ccmux $CCMUX_VERSION" ;;
@@ -89,6 +89,7 @@ main() {
     _history-scan) history_scan ;;
     _read) cmd_read "$1" ;;
     _read-popup) cmd_read_popup "$1" ;;
+    _open-past) cmd_open_past "$1" ;;
     *)
       if [ -d "$cmd" ]; then cmd_start "$cmd" "$@"; else usage >&2; exit 1; fi ;;
   esac
