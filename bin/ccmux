@@ -684,20 +684,53 @@ json_get() { # crude: first "key":"value" in a single-line json blob
   printf '%s' "$2" | sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
 }
 
+# Which session a hook event belongs to → HOOK_ID ("" = none of ours). Claude Code can
+# move a conversation into a background process forked from another session's claude:
+# that process inherits the other session's CCMUX_AGENT_ID, has no TMUX_PANE, and gets
+# a new session_id. So the environment alone can't be trusted:
+#   1. a session_id we already recorded wins;
+#   2. else the claude in the session's own pane (TMUX_PANE matches) is trusted;
+#   3. else a conversation forked from a recorded one (the transcript's "derived-from"
+#      line, an internal Claude Code record) belongs to that session.
+# Cases 2 and 3 record the new session_id, so `resume` follows the conversation.
+hook_agent() { # input-json
+  local sid tp env_id id rec parents p
+  HOOK_ID=""
+  sid=$(json_get session_id "$1")
+  env_id=${CCMUX_AGENT_ID:-}
+  if [ -n "$sid" ]; then
+    for id in $(list_agents); do
+      aread rec "$id" session_id
+      [ "$rec" = "$sid" ] && { HOOK_ID=$id; return 0; }
+    done
+  fi
+  if agent_exists "$env_id" && [ -n "${TMUX_PANE:-}" ] && [ "$TMUX_PANE" = "$(aget "$env_id" claude_pane)" ]; then
+    HOOK_ID=$env_id
+  else
+    tp=$(json_get transcript_path "$1")
+    [ -n "$sid" ] && [ -f "$tp" ] || return 0
+    parents=$(head -n 50 "$tp" | grep '"type":"derived-from"' |
+      grep -o '"id":"[^"]*"' | sed 's/"id":"\(.*\)"/\1/')
+    for p in $parents; do
+      for id in $(list_agents); do
+        aread rec "$id" session_id
+        [ -n "$rec" ] && [ "$rec" = "$p" ] && { HOOK_ID=$id; break 2; }
+      done
+    done
+    [ -n "$HOOK_ID" ] || return 0
+  fi
+  [ -n "$sid" ] && aset "$HOOK_ID" session_id "$sid"
+  return 0
+}
+
 cmd_hook() {
   local ev=$1 input id tool ntype m st a
   input=$(cat | tr -d '\n')
-  id=${CCMUX_AGENT_ID:-}
+  hook_agent "$input"
+  id=$HOOK_ID
   agent_exists "$id" || return 0
-  # Only the claude in the session's own pane may set its status. Processes that
-  # inherited CCMUX_AGENT_ID elsewhere (Claude Code's background sessions, a claude
-  # started from the session's shell tab) would otherwise be reported as this session.
-  [ -n "${TMUX_PANE:-}" ] && [ "$TMUX_PANE" = "$(aget "$id" claude_pane)" ] || return 0
   case $ev in
-    SessionStart)
-      m=$(json_get session_id "$input")
-      [ -n "$m" ] && aset "$id" session_id "$m"
-      set_status "$id" idle ;;
+    SessionStart) set_status "$id" idle ;;
     UserPromptSubmit) set_status "$id" running ;;
     PreToolUse)
       tool=$(json_get tool_name "$input")
