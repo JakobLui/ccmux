@@ -1,0 +1,117 @@
+# ccmux
+
+A tmux-based multiplexer for Claude Code sessions. One script, bash 3.2+ (macOS's stock bash works).
+
+```
+── sessions ─────────┬── api · ~/code/api ──────────────┬── files · ~/code/api ─────
+ ◆ ccmux  sessions   │                                  │ src/     main.go
+                     │  (claude code for the active     │ go.mod   util.go
+▌ 1 api            ✕ │   session)                       │ README
+    ⠹ running · 12s  │                                  │
+                     │                                  │  (ranger / lazygit /
+  2 web            ✕ │                                  │   delta diff / shell,
+    ⚠ needs input    │                                  │   rooted at the session
+    Bash             │                                  │   directory)
+                     │                                  │
+ + new session       │                                  │
+ ─────────────────── │                                  │
+                                                       │
+ ccmux ▸ api                                          ⚠ 1 waiting  ● 1 running
+```
+
+- **Left**: sessions with live status (`running`, `needs input`, `done`, `idle`, `exited`).
+  Waiting sessions flash and show what they're asking for. Click to switch, click ✕ to close.
+- **Middle**: the active session's Claude Code.
+- **Right**: per-session workspace pane: `files` (ranger), `git` (lazygit), `diff` (git diff via
+  delta), or `shell`. Click the tabs at the top of the right pane to change it.
+- Switching swaps both the middle and right panes, so every session keeps its own claude
+  process, scrollback, ranger position, etc.
+- Hover highlights sessions, the ✕ and the tabs; terminals with pointer-shape support (kitty,
+  Ghostty, iTerm2, foot) also show a hand pointer. tmux never tells a pane the mouse left it, so a
+  hover clears on focus change, ~1s after leaving through an edge, or after ~5s idle.
+- Focusing the right pane gives it Claude's width (and back when Claude gets focus);
+  `CCMUX_FOCUS_RESIZE=0` turns that off.
+- Notices: tmux status message + status-bar counter + desktop notification (macOS
+  `osascript`, Linux `notify-send`) when a background session needs you or finishes.
+
+## Install
+
+```sh
+./install.sh          # copies bin/ccmux to ~/.local/bin (PREFIX=/usr/local ./install.sh for /usr/local/bin)
+./install.sh --deps   # also installs tmux ranger lazygit git-delta (brew/apt/dnf/pacman)
+ccmux doctor          # check what's available
+```
+
+Requires `tmux` ≥ 3.2 and `claude`. `ranger`, `lazygit`, `delta` are optional (fallbacks are used).
+
+## Use
+
+```sh
+cd ~/code/api && ccmux              # start (first session = current dir) or re-attach
+ccmux new ~/code/web -n web         # add a session (from anywhere, also from inside)
+ccmux new . -- --resume             # pass flags to claude after --
+ccmux ls | switch 2 | next | kill 2 | side diff | stop
+```
+
+Keys (after your tmux prefix, default `C-b`):
+
+| key | action | key | action |
+|---|---|---|---|
+| `j` / `k` | next / prev session | `1`–`9` | jump to session N |
+| `n` | new session (prompts for dir) | `X` / `R` | kill / rename session |
+| `f` `g` `v` `t` | right pane: files / lazygit / diff / shell | `s` `c` `e` | focus sidebar / claude / right |
+| `z` | zoom pane | `d` | detach (`ccmux` re-attaches) |
+| `Tab` / `Shift-Tab` | cycle focus sidebar → claude → right | `h` / `l` | focus left / right |
+| `?` | help | | |
+
+Without the prefix: `Alt-j` / `Alt-k` next / previous session, `Alt-h` / `Alt-l` focus left /
+right, `Alt-1`–`9` jump to session N, `Alt-n` new session, `Alt-.` / `Alt-,` next / previous tab in the
+right pane (in the shell tab this takes over zsh/bash's Alt-. "insert last argument"). Alt-arrows do the same as `Alt-k/j/h/l`
+(`CCMUX_ARROW_KEYS=0` leaves them to Claude, which uses them for its diff list and word jumps). These avoid every Alt key Claude Code
+uses. On macOS, make Option send Alt (iTerm2: Profiles → Keys → Option key = Esc+; Terminal.app:
+"Use Option as Meta key"; Ghostty: `macos-option-as-alt = true`; kitty: `macos_option_as_alt yes`).
+`CCMUX_PREFIX=C-Space` changes the prefix inside ccmux.
+
+The sidebar also takes `j/k/⏎ n x r f g v t 1-9` when focused, and the mouse wheel.
+
+Files opened from ranger (or lazygit's `e`) open in your `$VISUAL`/`$EDITOR` inside a large
+tmux popup, so you aren't editing in the narrow right pane. Set `CCMUX_EDIT_POPUP=0` to edit in place.
+Ranger's own rules only send `text/*` files to the editor and pass others (`.yml`, `.toml`, `.ts`,
+`.env`, `Dockerfile`...) to `xdg-open`/`open`, so inside ccmux ranger runs with a config dir that adds
+editor rules for those ahead of your `~/.config/ranger/rifle.conf`. The rest of your ranger config is
+used as is, and ranger outside ccmux is unchanged. `CCMUX_RANGER_EDIT_RULES=0` turns this off.
+
+When claude exits, its pane offers to **r**esume the same conversation (`--resume <id>`),
+start a **n**ew one, open a **s**hell, or close the session (**x**).
+
+## How it works
+
+- ccmux runs its own tmux server (`tmux -L ccmux`), so it doesn't touch your normal tmux. Your
+  `~/.tmux.conf` is loaded first (prefix, colours), then ccmux's settings.
+- Each session lives in a hidden window holding its claude pane and right pane. The main window
+  has the sidebar plus two slots; switching is two `swap-pane` calls per side.
+- Status comes from Claude Code hooks that ccmux passes with `claude --settings <file>`, so it
+  **does not modify your `~/.claude/settings.json`** and your own hooks still run. The events
+  used: `SessionStart`, `UserPromptSubmit`, `Pre/PostToolUse` (`AskUserQuestion` and
+  `ExitPlanMode` count as needing input), `Notification` (permission prompts) and `Stop`.
+- State lives in `~/.local/state/ccmux/` as plain files.
+
+## Config
+
+`~/.config/ccmux/config` (bash, created by the installer, see `ccmux.conf.example`):
+`CCMUX_CLAUDE_CMD`, `CCMUX_SIDEBAR_WIDTH`, `CCMUX_RIGHT_WIDTH`, `CCMUX_DEFAULT_MODE`,
+`CCMUX_NOTIFY` (`1`/`0`/`always`), `CCMUX_USER_TMUX_CONF`, `CCMUX_EDIT_POPUP`, `CCMUX_ALT_KEYS`,
+`CCMUX_PREFIX`, `CCMUX_POINTER`, `CCMUX_FOCUS_RESIZE`.
+
+## Known limitations
+
+- After you approve a permission prompt the session shows `needs input` until the tool finishes
+  (Claude Code has no "permission granted" hook); for most tools that is instant.
+- Clicking in the sidebar requires tmux mouse mode, which ccmux turns on. To select text in other
+  panes with your terminal's native selection, hold Shift (Option in iTerm2/Terminal.app).
+- Running ccmux inside another tmux works (nested) but the prefix then goes to the outer one first.
+
+## Tests
+
+`test/` has a Dockerfile (bash 3.2 + tmux 3.5) and a fake `claude` that fires the hooks, which is
+what this was developed against.

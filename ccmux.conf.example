@@ -1,0 +1,49 @@
+# ccmux config — sourced as bash. Lives at ~/.config/ccmux/config
+
+# Command used to start Claude Code (extra default flags are fine here)
+#CCMUX_CLAUDE_CMD="claude"
+
+# Sidebar width in columns, right pane width in percent of the window
+#CCMUX_SIDEBAR_WIDTH=30
+#CCMUX_RIGHT_WIDTH=38
+
+# Right pane mode for new sessions: files | git | diff | shell
+#CCMUX_DEFAULT_MODE=files
+
+# Desktop notifications when a session needs input or finishes:
+#   1      = when it is not the session you're looking at (or the terminal is unfocused)
+#   always = every time
+#   0      = never (sidebar + status bar still flag it)
+#CCMUX_NOTIFY=1
+
+# Load your ~/.tmux.conf (prefix, colours...) before ccmux's own settings
+#CCMUX_USER_TMUX_CONF=1
+
+# Open files from ranger/lazygit in a large tmux popup instead of the narrow pane
+#CCMUX_EDIT_POPUP=1
+
+# Inside ccmux, ranger opens text-like files that rifle would hand to
+# xdg-open/open (yaml, toml, .ts, .env, Dockerfile...) in your editor too.
+# Your own ~/.config/ranger is used as is; these rules go in front of it.
+#CCMUX_RANGER_EDIT_RULES=1
+
+# Prefix-less keys: Alt-j/k next/prev session, Alt-h/l focus left/right,
+# Alt-1..9 jump to session, Alt-n new session, Alt-./Alt-, next/prev tab.
+# (macOS: make Option send Alt.)
+#CCMUX_ALT_KEYS=1
+
+# Alt-arrows do the same (Up/Down = prev/next session, Left/Right = focus).
+# Set to 0 to leave Alt-arrows to the focused program (claude: diff list,
+# word jumps on macOS).
+#CCMUX_ARROW_KEYS=1
+
+# Use a different tmux prefix inside ccmux, e.g. C-Space or C-a
+#CCMUX_PREFIX=C-Space
+
+# Hand pointer when hovering clickable items (needs a terminal with OSC 22:
+# kitty, Ghostty, iTerm2, foot). Hover highlighting works everywhere.
+#CCMUX_POINTER=1
+
+# When the right pane gets focus it takes the claude pane's width (and gives it
+# back when claude is focused again)
+#CCMUX_FOCUS_RESIZE=1
