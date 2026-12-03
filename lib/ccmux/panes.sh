@@ -1,0 +1,67 @@
+# ccmux: programs that run inside panes: the claude wrapper and the placeholders.
+# shellcheck shell=bash
+
+cmd_claude_pane() {
+  local id=$1 dir args sid k rc mode=first
+  aread dir "$id" dir
+  cd "$dir" || exit 1
+  export CCMUX_AGENT_ID=$id CCMUX_SOCKET=$SOCK CCMUX_STATE_DIR=$STATE
+  [ -f "$STATE/hooks.json" ] || write_hooks_file
+  while :; do
+    case $mode in
+      first) aread args "$id" args; eval "set -- $args" ;;
+      resume) aread sid "$id" session_id; if [ -n "$sid" ]; then set -- --resume "$sid"; else set -- --continue; fi ;;
+      new) set -- ;;
+    esac
+    set_status "$id" starting
+    # shellcheck disable=SC2086 # CCMUX_CLAUDE_CMD is intentionally word-split
+    $CCMUX_CLAUDE_CMD --settings "$STATE/hooks.json" "$@"
+    rc=$?
+    set_status "$id" exited
+    while :; do
+      printf '\n%s claude exited (code %s) %s\n\n' "$D" "$rc" "$R"
+      printf '   %sr%s  resume this conversation\n' "$B" "$R"
+      printf '   %sn%s  start a new conversation\n' "$B" "$R"
+      printf '   %ss%s  open a shell here\n' "$B" "$R"
+      printf '   %sx%s  close this session\n\n' "$B" "$R"
+      IFS= read -rsn1 k
+      case $k in
+        r) mode=resume; break ;;
+        n) mode=new; break ;;
+        s) "${SHELL:-/bin/bash}"; continue ;;
+        x) t run-shell -b "$SELFQ kill $id"; sleep 5; exit 0 ;; # detached: this pane dies
+      esac
+    done
+    clear
+  done
+}
+
+center_msg() { # lines...
+  local rows cols sz i=0 line pad top
+  sz=$(stty size 2>/dev/null) || sz="24 80"
+  rows=${sz% *}; cols=${sz#* }
+  top=$(( (rows - $#) / 2 )); [ $top -lt 0 ] && top=0
+  printf '%s[2J%s[H' "$E" "$E"
+  while [ $i -lt $top ]; do echo; i=$((i + 1)); done
+  for line in "$@"; do
+    local plain
+    plain=$(printf '%s' "$line" | sed "s/${E}\[[0-9;]*m//g")
+    pad=$(( (cols - ${#plain}) / 2 )); [ $pad -lt 0 ] && pad=0
+    printf '%*s%s\n' "$pad" '' "$line"
+  done
+}
+
+cmd_placeholder() {
+  printf '%s[?25l' "$E"
+  if [ "$1" = blank ]; then
+    draw() { printf '%s[2J' "$E"; }
+  elif [ "$1" = mid ]; then
+    draw() { center_msg "${C_ACC}${B}ccmux${R}" "" "${D}no session selected${R}" "" \
+      "click ${B}+ new session${R} in the sidebar" "or press ${B}prefix n${R}"; }
+  else
+    draw() { center_msg "${D}files  git  diff  shell${R}" "${D}for the active session${R}"; }
+  fi
+  trap draw WINCH
+  draw
+  while :; do sleep 60 & wait $!; done
+}

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run the tests.
+#   test/run            unit + integration with this machine's bash and tmux
+#   test/run unit       just the unit tests (no tmux needed)
+#   test/run bash32     both suites under bash 3.2 in Docker (what macOS ships)
+#   test/run lint       shellcheck (local, or the Docker image if not installed)
+cd "$(dirname "$0")/.." || exit 1
+
+lint() {
+  local files="bin/ccmux lib/ccmux/*.sh install.sh test/unit.sh test/integration.sh test/lib.sh"
+  # shellcheck disable=SC2086
+  if command -v shellcheck >/dev/null 2>&1; then shellcheck -x -S warning -s bash $files
+  elif command -v docker >/dev/null 2>&1; then
+    docker run --rm -v "$PWD":/mnt:ro koalaman/shellcheck:stable -x -S warning -s bash $files
+  else echo "shellcheck not found (brew install shellcheck / apt install shellcheck)"; return 1; fi
+}
+
+case ${1:-all} in
+  unit) bash test/unit.sh ;;
+  integration) bash test/integration.sh ;;
+  all) bash test/unit.sh && bash test/integration.sh ;;
+  bash32)
+    docker build -q -t ccmux-test test >/dev/null &&
+      docker run --rm -v "$PWD":/src:ro ccmux-test \
+        bash -c 'bash --version | head -n 1; tmux -V; bash /src/test/unit.sh && bash /src/test/integration.sh' ;;
+  lint) lint ;;
+  *) echo "usage: test/run [all|unit|integration|bash32|lint]" >&2; exit 1 ;;
+esac

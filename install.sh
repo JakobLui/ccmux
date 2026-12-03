@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install ccmux.
-#   ./install.sh                 install to ~/.local/bin (or $PREFIX/bin)
+#   ./install.sh                 install to ~/.local/bin + ~/.local/lib/ccmux (or under $PREFIX)
 #   ./install.sh --deps          also install tmux/ranger/lazygit/delta via brew/apt/dnf/pacman
 #   ./install.sh --uninstall     remove it
 set -e
@@ -8,6 +8,7 @@ set -e
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
 BIN_DIR=${PREFIX:+$PREFIX/bin}
 BIN_DIR=${BIN_DIR:-$HOME/.local/bin}
+LIB_DIR=${BIN_DIR%/bin}/lib/ccmux   # bin/ccmux looks for ../lib/ccmux next to itself
 CONF_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/ccmux
 
 say() { printf '\033[1;38;5;208m==>\033[0m %s\n' "$*"; }
@@ -34,17 +35,25 @@ install_deps() {
 case ${1:-} in
   --uninstall)
     rm -f "$BIN_DIR/ccmux"
-    say "removed $BIN_DIR/ccmux (config in $CONF_DIR left in place)"
+    for f in "$SRC_DIR"/lib/ccmux/*.sh; do rm -f "$LIB_DIR/${f##*/}"; done
+    rmdir "$LIB_DIR" 2>/dev/null || true
+    say "removed $BIN_DIR/ccmux and $LIB_DIR (config in $CONF_DIR left in place)"
     exit 0 ;;
   --deps) install_deps ;;
   "") ;;
   *) echo "usage: $0 [--deps|--uninstall]" >&2; exit 1 ;;
 esac
 
-mkdir -p "$BIN_DIR"
-cp "$SRC_DIR/bin/ccmux" "$BIN_DIR/ccmux"
-chmod 755 "$BIN_DIR/ccmux"
-say "installed $BIN_DIR/ccmux"
+mkdir -p "$BIN_DIR" "$LIB_DIR"
+# lib first: a running ccmux calls the binary all the time (hooks, status line)
+cp "$SRC_DIR"/lib/ccmux/*.sh "$LIB_DIR/"
+cp "$SRC_DIR/bin/ccmux" "$BIN_DIR/ccmux.new"
+chmod 755 "$BIN_DIR/ccmux.new"
+mv -f "$BIN_DIR/ccmux.new" "$BIN_DIR/ccmux"
+say "installed $BIN_DIR/ccmux (modules in $LIB_DIR)"
+if "$BIN_DIR/ccmux" ls 2>/dev/null | grep -q '^[* ] [0-9]'; then
+  say "ccmux is running: restart it (ccmux stop, then ccmux) to pick up the new version"
+fi
 
 mkdir -p "$CONF_DIR"
 cp "$SRC_DIR/ccmux.conf.example" "$CONF_DIR/config.example"

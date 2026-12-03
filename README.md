@@ -1,6 +1,6 @@
 # ccmux
 
-A tmux-based multiplexer for Claude Code sessions. One script, bash 3.2+ (macOS's stock bash works).
+A tmux-based multiplexer for Claude Code sessions. Plain bash 3.2+ (macOS's stock bash works), no dependencies beyond tmux.
 
 ```
 ── sessions ─────────┬── api · ~/code/api ──────────────┬── files · ~/code/api ─────
@@ -37,7 +37,7 @@ A tmux-based multiplexer for Claude Code sessions. One script, bash 3.2+ (macOS'
 ## Install
 
 ```sh
-./install.sh          # copies bin/ccmux to ~/.local/bin (PREFIX=/usr/local ./install.sh for /usr/local/bin)
+./install.sh          # installs to ~/.local/bin and ~/.local/lib/ccmux (PREFIX=/usr/local ./install.sh for /usr/local)
 ./install.sh --deps   # also installs tmux ranger lazygit git-delta (brew/apt/dnf/pacman)
 ccmux doctor          # check what's available
 ```
@@ -111,7 +111,39 @@ start a **n**ew one, open a **s**hell, or close the session (**x**).
   panes with your terminal's native selection, hold Shift (Option in iTerm2/Terminal.app).
 - Running ccmux inside another tmux works (nested) but the prefix then goes to the outer one first.
 
+## Code layout
+
+`bin/ccmux` only finds the modules and dispatches commands. The code is in `lib/ccmux/`:
+
+| module | what it owns |
+|---|---|
+| `core` | config defaults, paths, logging, the tmux wrapper |
+| `state` | the files under the state dir (layout documented at the top of the file), ids, the lock |
+| `status` | the session states: how they look, transitions, notifications |
+| `hook` | Claude Code hook events → status, and which session an event belongs to |
+| `layout` | the main window: server start, slots, sizes, focus |
+| `session` | new / switch / kill / rename / ls |
+| `modes` | right-pane tabs: the registry and the programs behind them |
+| `tmuxconf` | the generated tmux.conf (key table) and hooks file |
+| `tui`, `sidebar`, `tabs` | input events and hover, and the two TUIs built on them |
+| `panes`, `prompts`, `cli` | the claude wrapper and placeholders, tmux prompts, start / stop / doctor / usage |
+
+To add a right-pane tab, add its name and key to `MODES` / `MODE_KEYS` in `modes.sh` and define
+`mode_run_<name>`; the bindings, tab bar and sidebar keys follow. Session keys are the `KEYMAP`
+table in `tmuxconf.sh`. `CCMUX_DEBUG=1` logs to `debug.log` in the state dir, including every
+tmux command that fails.
+
 ## Tests
 
-`test/` has a Dockerfile (bash 3.2 + tmux 3.5) and a fake `claude` that fires the hooks, which is
-what this was developed against.
+```sh
+test/run            # unit + integration (needs tmux, jq, git)
+test/run unit       # unit tests only, no tmux
+test/run bash32     # both suites under bash 3.2 in Docker
+test/run lint       # shellcheck
+```
+
+The unit tests source ccmux and call its functions against a temporary state dir. The integration
+tests start a real tmux server on a private socket with `test/fake-claude` (a stand-in that fires
+the hooks) and check which pane ends up in which window after new / switch / side / kill, and that
+text typed into the prompts is never run. Neither touches a ccmux you have running.
+`test/manual.sh` has helpers for trying things by hand in the container.

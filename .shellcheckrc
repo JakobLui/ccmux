@@ -1,0 +1,4 @@
+# SC2034: globals are set in one module and read in another
+# SC2088: "~" is matched and printed literally on purpose (short_path, cmd_new)
+# SC1010: `done` is a session status
+disable=SC2034,SC2088,SC1010
