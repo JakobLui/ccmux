@@ -21,6 +21,8 @@ A tmux-based multiplexer for Claude Code sessions. Plain bash 3.2+ (macOS's stoc
 
 - **Left**: sessions with live status (`running`, `needs input`, `done`, `idle`, `exited`).
   Waiting sessions flash and show what they're asking for. Click to switch, click ✕ to close.
+  Below them, **history**: your recent Claude Code conversations from any directory. Click one
+  (or ⏎) to continue it as a new session in its own directory; click ≡ (or `p`) to read it in a popup.
 - **Middle**: the active session's Claude Code.
 - **Right**: per-session workspace pane: `files` (ranger), `git` (lazygit), `diff` (git diff via
   delta), or `shell`. Click the tabs at the top of the right pane to change it.
@@ -51,6 +53,8 @@ cd ~/code/api && ccmux              # start (first session = current dir) or re-
 ccmux new ~/code/web -n web         # add a session (from anywhere, also from inside)
 ccmux new . -- --resume             # pass flags to claude after --
 ccmux ls | switch 2 | next | kill 2 | side diff | stop
+ccmux history                       # past conversations, newest first
+ccmux resume <id>                   # continue one as a session (= ccmux new <its dir> -r <id>)
 ```
 
 Keys (after your tmux prefix, default `C-b`):
@@ -72,7 +76,14 @@ uses. On macOS, make Option send Alt (iTerm2: Profiles → Keys → Option key =
 "Use Option as Meta key"; Ghostty: `macos-option-as-alt = true`; kitty: `macos_option_as_alt yes`).
 `CCMUX_PREFIX=C-Space` changes the prefix inside ccmux.
 
-The sidebar also takes `j/k/⏎ n x r f g v t 1-9` when focused, and the mouse wheel.
+The sidebar also takes `j/k/⏎ n x r f g v t 1-9` when focused, and the mouse wheel. `j`/`k` move on
+from the sessions into the history, where ⏎ continues a conversation and `p` reads it.
+
+The history comes from the transcripts Claude Code keeps in `~/.claude/projects` (or
+`$CLAUDE_CONFIG_DIR/projects`). Conversations already open in ccmux and ones where nothing was asked
+are left out. The reader shows prompts, replies and one line per tool call (no tool output), starting
+at the end; after you quit it, `c` continues the conversation. `CCMUX_HISTORY` sets how many are listed
+(default 40, `0` hides the section). Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default).
 
 Files opened from ranger (or lazygit's `e`) open in your `$VISUAL`/`$EDITOR` inside a large
 tmux popup, so you aren't editing in the narrow right pane. Set `CCMUX_EDIT_POPUP=0` to edit in place.
@@ -101,7 +112,7 @@ start a **n**ew one, open a **s**hell, or close the session (**x**).
 `~/.config/ccmux/config` (bash, created by the installer, see `ccmux.conf.example`):
 `CCMUX_CLAUDE_CMD`, `CCMUX_SIDEBAR_WIDTH`, `CCMUX_RIGHT_WIDTH`, `CCMUX_DEFAULT_MODE`,
 `CCMUX_NOTIFY` (`1`/`0`/`always`), `CCMUX_USER_TMUX_CONF`, `CCMUX_EDIT_POPUP`, `CCMUX_ALT_KEYS`,
-`CCMUX_PREFIX`, `CCMUX_POINTER`, `CCMUX_FOCUS_RESIZE`.
+`CCMUX_PREFIX`, `CCMUX_POINTER`, `CCMUX_FOCUS_RESIZE`, `CCMUX_HISTORY`.
 
 ## Known limitations
 
@@ -126,6 +137,7 @@ start a **n**ew one, open a **s**hell, or close the session (**x**).
 | `modes` | right-pane tabs: the registry and the programs behind them |
 | `tmuxconf` | the generated tmux.conf (key table) and hooks file |
 | `tui`, `sidebar`, `tabs` | input events and hover, and the two TUIs built on them |
+| `history` | past conversations: the scan behind the sidebar's history, `resume`, the reader |
 | `panes`, `prompts`, `cli` | the claude wrapper and placeholders, tmux prompts, start / stop / doctor / usage |
 
 To add a right-pane tab, add its name and key to `MODES` / `MODE_KEYS` in `modes.sh` and define

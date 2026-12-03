@@ -19,20 +19,25 @@ update_titles() {
   return 0
 }
 
-# parse: [dir] [-n name] [-- claude args...]  →  P_DIR P_NAME P_ARGS(shell-quoted)
+# parse: [dir] [-n name] [-r session-id] [-- claude args...]
+#   →  P_DIR P_NAME P_SID P_ARGS(shell-quoted)
 parse_new_args() {
-  P_DIR="" P_NAME="" P_ARGS=""
+  P_DIR="" P_NAME="" P_SID="" P_ARGS=""
   while [ $# -gt 0 ]; do
     case $1 in
       -n | --name)
         [ $# -ge 2 ] || die "$1 needs a name"
         P_NAME=$2; shift 2 ;;
+      -r | --resume)
+        valid_sid "${2:-}" || die "$1 needs a conversation id"
+        P_SID=$2; shift 2 ;;
       --) shift; break ;;
       -*) die "unknown option: $1 (pass claude flags after --)" ;;
       *) [ -z "$P_DIR" ] && P_DIR=$1 || die "unexpected argument: $1"; shift ;;
     esac
   done
   local a
+  [ -n "$P_SID" ] && set -- --resume "$P_SID" "$@"
   for a in "$@"; do P_ARGS="$P_ARGS $(printf '%q' "$a")"; done
 }
 
@@ -51,6 +56,7 @@ cmd_new() {
   aset "$id" name "$name"
   aset "$id" dir "$dir"
   aset "$id" args "$P_ARGS"
+  [ -n "$P_SID" ] && aset "$id" session_id "$P_SID"
   aset "$id" side_mode "$mode"
   aset "$id" status starting
   aset "$id" status_ts "$(date +%s)"

@@ -42,7 +42,9 @@ ccmux $CCMUX_VERSION — tmux multiplexer for Claude Code sessions
 
 usage:
   ccmux [dir] [-n name] [-- claude args]   start / attach (new session if dir given)
-  ccmux new [dir] [-n name] [-- args]      add a session (e.g. ccmux new . -- --resume)
+  ccmux new [dir] [-n name] [-r id] [-- args]  add a session (-r: resume conversation id)
+  ccmux history                            past conversations, newest first
+  ccmux resume <id>                        continue one as a session in its directory
   ccmux ls                                 list sessions
   ccmux switch <id> | next | prev | nth N  switch the active session
   ccmux side files|git|diff|shell|next|prev [id]   change the right pane tab
@@ -67,7 +69,8 @@ without the prefix (CCMUX_ALT_KEYS=1):
    Terminal.app: "Use Option as Meta key", Ghostty: macos-option-as-alt = true)
   d       detach (run 'ccmux' to come back)
 In the sidebar: click a session to open it, ✕ to close it, or use
-j/k/⏎ n x r f g v t 1-9. Click the tabs above the right pane to change it.
+j/k/⏎ n x r f g v t 1-9. Under "history", click a past conversation (or ⏎)
+to continue it, ≡ (or p) to read it. Click the tabs above the right pane to change it.
 
 config: $CONFIG_FILE (see ccmux.conf.example)
 EOF

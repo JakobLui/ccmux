@@ -22,6 +22,7 @@
 #   modes     right-pane tabs: registry and the programs behind them
 #   tmuxconf  generated tmux.conf (keymap) and hooks file
 #   tui       input events and hover, shared by sidebar and tabs
+#   history   past conversations: list, resume, read
 #   sidebar, tabs, panes, prompts, cli
 
 resolve_path() { # portable `readlink -f` (macOS has no -f before 12.3)
@@ -38,7 +39,7 @@ SELF=$(resolve_path "${BASH_SOURCE[0]}")
 SELFQ=$(printf '%q' "$SELF")
 CCMUX_LIB=${CCMUX_LIB:-${SELF%/*/*}/lib/ccmux}
 
-for _m in core state status hook layout session modes tmuxconf tui sidebar tabs panes prompts cli; do
+for _m in core state status hook layout session modes tmuxconf tui sidebar tabs panes prompts history cli; do
   # shellcheck disable=SC1090
   . "$CCMUX_LIB/$_m.sh" || { printf 'ccmux: cannot load %s/%s.sh\n' "$CCMUX_LIB" "$_m" >&2; exit 1; }
 done
@@ -63,6 +64,8 @@ main() {
     side | mode) cmd_side "$@" ;;
     focus) cmd_focus "$1" ;;
     stop | kill-server) cmd_stop "$@" ;;
+    history | hist) cmd_history ;;
+    resume) cmd_resume "$1" ;;
     doctor) cmd_doctor ;;
     help | -h | --help) usage ;;
     version | -v | --version) echo "ccmux $CCMUX_VERSION" ;;
@@ -83,6 +86,9 @@ main() {
     _prompt-rename) cmd_prompt_rename "$1" ;;
     _prompt-rename-done) cmd_prompt_rename_done "$1" ;;
     _confirm-kill) cmd_confirm_kill "$1" ;;
+    _history-scan) history_scan ;;
+    _read) cmd_read "$1" ;;
+    _read-popup) cmd_read_popup "$1" ;;
     *)
       if [ -d "$cmd" ]; then cmd_start "$cmd" "$@"; else usage >&2; exit 1; fi ;;
   esac

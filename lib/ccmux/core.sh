@@ -38,6 +38,7 @@ ccmux_init() {
   : "${CCMUX_PREFIX:=}"                # e.g. C-Space; empty = keep your tmux prefix
   : "${CCMUX_POINTER:=1}"              # hand pointer over clickable items (kitty, ghostty, iTerm2, foot)
   : "${CCMUX_FOCUS_RESIZE:=1}"         # right pane takes claude's width while it has focus
+  : "${CCMUX_HISTORY:=40}"            # past conversations in the sidebar; 0 = none
   : "${CCMUX_SOCKET:=ccmux}"
 
   SOCK=$CCMUX_SOCKET

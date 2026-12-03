@@ -89,6 +89,10 @@ is "dir" "$P_DIR" /x
 is "name" "$P_NAME" nm
 eval "set -- $P_ARGS"
 is "claude args survive quoting" "$1|$2" "--resume|a b"
+parse_new_args /x -r abc-123 -- --model m
+eval "set -- $P_ARGS"
+is "-r resumes a conversation, ahead of other claude args" "$P_SID|$*" "abc-123|--resume abc-123 --model m"
+check_not "-r takes only an id" eval '( parse_new_args -r "../x" ) 2>/dev/null'
 ( parse_new_args -n ) 2>/dev/null & W=$!
 ( sleep 3; kill $W 2>/dev/null ) & K=$!
 wait $W; RC=$?; kill $K 2>/dev/null; wait $K 2>/dev/null
@@ -143,6 +147,82 @@ TMUX_PANE="" hook UserPromptSubmit '{"session_id":"s-fork","transcript_path":"'"
 is "a conversation forked from ours follows its parent" "$(aget "$A" status)|$(aget "$A" session_id)" "running|s-fork"
 CCMUX_AGENT_ID=../victim hook Stop '{"session_id":"nobody"}'
 check "a bogus session in the environment is ignored" test -d "$TMP/state/victim"
+
+section "history"
+export CLAUDE_CONFIG_DIR=$TMP/claude
+PJ=$CLAUDE_CONFIG_DIR/projects
+mkdir -p "$PJ/-w-a" "$PJ/-w-b" "$PJ/-w-a/sid-one/subagents"
+cat >"$PJ/-w-a/sid-one.jsonl" <<'EOF'
+{"type":"mode","mode":"normal","sessionId":"sid-one"}
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"<local-command-caveat>caveat</local-command-caveat>"},"isMeta":true,"cwd":"/w/a","sessionId":"sid-one"}
+{"parentUuid":"1","isSidechain":false,"type":"user","message":{"role":"user","content":"<command-name>/model</command-name>\n<command-args>opus</command-args>"},"cwd":"/w/a","sessionId":"sid-one"}
+{"parentUuid":"2","isSidechain":false,"type":"user","message":{"role":"user","content":"fix the \"bug\"\nplease æøå 😀"},"cwd":"/w/a/sub","sessionId":"sid-one"}
+{"type":"ai-title","aiTitle":"Generated title","sessionId":"sid-one"}
+{"parentUuid":"3","isSidechain":false,"message":{"model":"m","role":"assistant","content":[{"type":"thinking","thinking":"secret thoughts"}]},"type":"assistant","cwd":"/w/a"}
+{"parentUuid":"4","isSidechain":false,"message":{"model":"m","role":"assistant","content":[{"type":"text","text":"Looking at it."},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls -la\necho hi","description":"List files"}}]},"type":"assistant","cwd":"/w/a"}
+{"parentUuid":"5","isSidechain":false,"type":"user","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":"TOOL OUTPUT"}]},"cwd":"/w/a"}
+{"parentUuid":"6","isSidechain":false,"message":{"model":"m","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/w/a/x.txt"}}]},"type":"assistant","cwd":"/w/a"}
+{"parentUuid":"7","isSidechain":false,"message":{"model":"m","role":"assistant","content":[{"type":"text","text":"Done."}]},"type":"assistant","cwd":"/w/a"}
+{"type":"agent-name","agentName":"My name","sessionId":"sid-one"}
+{"type":"last-prompt","lastPrompt":"fix the bug","sessionId":"sid-one"}
+EOF
+printf '%s\n' '{"parentUuid":null,"type":"user","message":{"role":"user","content":"<command-name>/model</command-name>"},"isMeta":true,"cwd":"/w/b","sessionId":"sid-empty"}' >"$PJ/-w-b/sid-empty.jsonl"
+printf '%s\n' '{"parentUuid":null,"type":"user","message":{"role":"user","content":"q"},"cwd":"/w/b","sessionId":"sid-two"}' \
+  '{"type":"last-prompt","lastPrompt":"say \"hi\"\tnow","sessionId":"sid-two"}' >"$PJ/-w-b/sid-two.jsonl"
+printf '%s\n' '{"type":"ai-title","aiTitle":"subagent","sessionId":"x"}' >"$PJ/-w-a/sid-one/subagents/agent-1.jsonl"
+touch -t 202601010000 "$PJ/-w-b/sid-two.jsonl"
+touch -t 202602010000 "$PJ/-w-b/sid-empty.jsonl"
+touch -t 202603010000 "$PJ/-w-a/sid-one.jsonl"
+CCMUX_HISTORY=40 history_scan
+TAB=$(printf '\t')
+is "newest first, empty and subagent transcripts left out" "$(cut -f2 "$STATE/history" | tr '\n' ' ')" "sid-one sid-two "
+is "the conversation's name wins, the first cwd is its dir" "$(head -n 1 "$STATE/history" | cut -f3,4)" "/w/a${TAB}My name"
+is "last prompt as a fallback title, unescaped" "$(sed -n 2p "$STATE/history" | cut -f4)" 'say "hi" now'
+CCMUX_HISTORY=1 history_scan
+is "CCMUX_HISTORY caps the list" "$(wc -l <"$STATE/history" | tr -d ' ')" 1
+CCMUX_HISTORY=0 history_scan
+check_not "CCMUX_HISTORY=0 turns it off" test -f "$STATE/history"
+CCMUX_HISTORY=40 history_scan
+check "history_find" history_find sid-two
+is "history_find fields" "$H_DIR|$H_TITLE|$(basename "$H_FILE")" '/w/b|say "hi" now|sid-two.jsonl'
+rm "$STATE/history"
+check "history_find without the cache" history_find sid-one
+is "history_find reads the transcript" "$H_DIR|$H_TITLE" "/w/a|My name"
+check_not "history_find rejects a path" history_find "../x"
+CCMUX_HISTORY=40 history_scan
+OUT=$(history_render "$PJ/-w-a/sid-one.jsonl" | sed "s/${E}\[[0-9;]*m//g")
+case $OUT in *"fix the \"bug\""*"  please æøå 😀"*) ok "prompt, unescaped, with \\u escapes as UTF-8" ;; *) no "prompt rendered" "$OUT" ;; esac
+case $OUT in *"› /model opus"*) ok "slash command shown" ;; *) no "slash command shown" "$OUT" ;; esac
+case $OUT in *"Looking at it."*"⏵ Bash: List files"*"⏵ Read: /w/a/x.txt"*"Done."*) ok "replies and tool calls in order" ;; *) no "replies and tool calls" "$OUT" ;; esac
+case $OUT in *caveat* | *"TOOL OUTPUT"* | *"secret thoughts"*) no "meta lines, tool output and thinking are hidden" "$OUT" ;; *) ok "meta lines, tool output and thinking are hidden" ;; esac
+
+section "sidebar history section"
+ROWS=40 COLS=30 HOV="" SEL="" HOFF=0
+mkdir -p "$TMP/wa" "$TMP/wb"
+NOW=$(date +%s)
+printf '%s\t%s\t%s\t%s\t%s\n' "$NOW" sid-one "$TMP/wa" "My name" x "$NOW" sid-two "$TMP/wb" two x \
+  "$NOW" sid-gone "$TMP/no-such-dir" gone x >"$STATE/history"
+aset "$B2" session_id sid-two # already open as a session
+sb_load_history
+is "history loaded, without conversations whose directory is gone" "${HS_SID[*]}" "sid-one sid-two"
+sb_render >/dev/null
+case " ${SELS[*]} " in *" h:sid-one "*) ok "past conversation is selectable" ;; *) no "past conversation is selectable" "${SELS[*]}" ;; esac
+case " ${SELS[*]} " in *" h:sid-two "*) no "a conversation open as a session is not listed twice" "${SELS[*]}" ;; *) ok "a conversation open as a session is not listed twice" ;; esac
+SEL=$B2; sb_sel_move 1
+is "selection moves from the sessions into the history" "$SEL" h:sid-one
+check "history selection is valid" sb_sel_valid
+ROW=0 r=0
+while [ $r -lt 40 ]; do r=$((r + 1)); [ "${ACT[$r]}" = h:sid-one ] && { ROW=$r; break; }; done
+sb_target 5 "$ROW"; is "click target: title resumes" "$TGT" hr:sid-one
+sb_target 27 "$ROW"; is "click target: end of the title resumes too" "$TGT" hr:sid-one
+sb_target 5 $((ROW + 1)); is "click target: second line resumes" "$TGT" hr:sid-one
+sb_target 27 $((ROW + 1)); is "click target: read button" "$TGT" hp:sid-one
+ellipsis T "abcdef" 4; is "ellipsis marks the cut" "$T" "abc…"
+ellipsis T "abc" 4; is "ellipsis leaves short text alone" "$T" "abc"
+age_to T 7200; is "age_to" "$T" 2h
+ROWS=8 sb_render >/dev/null
+is "a short sidebar still renders and keeps the selection" "$SEL" h:sid-one
+unset CLAUDE_CONFIG_DIR
 
 section "generated files"
 write_tmux_conf

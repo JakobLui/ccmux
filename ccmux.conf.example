@@ -47,3 +47,7 @@
 # When the right pane gets focus it takes the claude pane's width (and gives it
 # back when claude is focused again)
 #CCMUX_FOCUS_RESIZE=1
+
+# How many past Claude Code conversations the sidebar lists under "history"
+# (from ~/.claude/projects). 0 hides the section.
+#CCMUX_HISTORY=40

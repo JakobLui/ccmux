@@ -214,6 +214,22 @@ tm kill-pane -t "$(ag "$id" claude_pane)"
 gone() { [ ! -d "$ST/agents/$id" ]; }
 check "pruned by the sidebar" wait_for 12 gone
 
+section "resume a past conversation"
+mkdir -p "$HOME/.claude/projects/-proj2"
+printf '%s\n' '{"parentUuid":null,"type":"user","message":{"role":"user","content":"hello"},"cwd":"'"$TMP/proj2"'","sessionId":"old-conv"}' \
+  '{"type":"ai-title","aiTitle":"Old work","sessionId":"old-conv"}' >"$HOME/.claude/projects/-proj2/old-conv.jsonl"
+check "ccmux history lists it" eval '"$CCMUX" history | grep -q "^old-conv .*Old work$"'
+"$CCMUX" resume old-conv
+rid=$(gl active)
+is "it opens as a session named after it, in its directory" "$(ag "$rid" name)|$(ag "$rid" dir)" "Old work|$TMP/proj2"
+is "with its conversation id" "$(ag "$rid" session_id)" old-conv
+resumed() { tm capture-pane -p -t "$(ag "$rid" claude_pane)" | grep -q 'arg: old-conv'; }
+check "claude was started with --resume <id>" wait_for 5 resumed
+"$CCMUX" new "$TMP/proj1" -n other
+"$CCMUX" resume old-conv
+is "resuming it again shows the open session" "$(gl active)" "$rid"
+is "instead of opening a second one" "$(ls "$ST/agents" | wc -l | tr -d ' ')" 2
+
 section "stop"
 "$CCMUX" stop -f
 check_not "server is gone" eval 'tm has-session 2>/dev/null'
