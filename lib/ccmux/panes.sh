@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 
 cmd_claude_pane() {
-  local id=$1 dir args sid k rc mode=first
+  local id=$1 dir args sid k rc att mode=first
   aread dir "$id" dir
   cd "$dir" || exit 1
   export CCMUX_AGENT_ID=$id CCMUX_SOCKET=$SOCK CCMUX_STATE_DIR=$STATE
@@ -13,9 +13,29 @@ cmd_claude_pane() {
       resume) aread sid "$id" session_id; if [ -n "$sid" ]; then set -- --resume "$sid"; else set -- --continue; fi ;;
       new) set -- ;;
     esac
-    set_status "$id" starting
-    # shellcheck disable=SC2086 # CCMUX_CLAUDE_CMD is intentionally word-split
-    $CCMUX_CLAUDE_CMD --settings "$STATE/hooks.json" "$@"
+    # A background session (ccmux new --attach): open it with `claude attach`,
+    # first and on resume, for as long as it is still running in the background.
+    att=""
+    if [ $mode != new ]; then
+      aread att "$id" attach
+      if [ -n "$att" ] && [ $mode = resume ]; then
+        aread sid "$id" session_id
+        history_running >"$STATE/.history_running.$$" 2>/dev/null &&
+          mv -f "$STATE/.history_running.$$" "$STATE/history_running"
+        if ! history_kind "$sid" 1 || [ "$H_KIND" != background ]; then
+          att=""; aset "$id" attach ""; set -- --resume "$sid" # it has ended: resume it
+        fi
+      fi
+    fi
+    if [ -n "$att" ]; then
+      set_status "$id" idle # its own hooks report from here on, if it has ccmux's
+      # shellcheck disable=SC2086 # CCMUX_CLAUDE_CMD is intentionally word-split
+      $CCMUX_CLAUDE_CMD attach "$att"
+    else
+      set_status "$id" starting
+      # shellcheck disable=SC2086
+      $CCMUX_CLAUDE_CMD --settings "$STATE/hooks.json" "$@"
+    fi
     rc=$?
     set_status "$id" exited
     while :; do

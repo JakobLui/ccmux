@@ -19,10 +19,11 @@ update_titles() {
   return 0
 }
 
-# parse: [dir] [-n name] [-r session-id] [-- claude args...]
-#   →  P_DIR P_NAME P_SID P_ARGS(shell-quoted)
+# parse: [dir] [-n name] [-r session-id] [--attach id] [-- claude args...]
+#   →  P_DIR P_NAME P_SID P_ATTACH P_ARGS(shell-quoted)
+# --attach: run `claude attach <id>` (a background session) instead of claude.
 parse_new_args() {
-  P_DIR="" P_NAME="" P_SID="" P_ARGS=""
+  P_DIR="" P_NAME="" P_SID="" P_ATTACH="" P_ARGS=""
   while [ $# -gt 0 ]; do
     case $1 in
       -n | --name)
@@ -31,13 +32,16 @@ parse_new_args() {
       -r | --resume)
         valid_sid "${2:-}" || die "$1 needs a conversation id"
         P_SID=$2; shift 2 ;;
+      --attach)
+        valid_sid "${2:-}" || die "$1 needs a background session id"
+        P_ATTACH=$2; shift 2 ;;
       --) shift; break ;;
       -*) die "unknown option: $1 (pass claude flags after --)" ;;
       *) [ -z "$P_DIR" ] && P_DIR=$1 || die "unexpected argument: $1"; shift ;;
     esac
   done
   local a
-  [ -n "$P_SID" ] && set -- --resume "$P_SID" "$@"
+  [ -n "$P_SID" ] && [ -z "$P_ATTACH" ] && set -- --resume "$P_SID" "$@"
   for a in "$@"; do P_ARGS="$P_ARGS $(printf '%q' "$a")"; done
 }
 
@@ -57,6 +61,7 @@ cmd_new() {
   aset "$id" dir "$dir"
   aset "$id" args "$P_ARGS"
   [ -n "$P_SID" ] && aset "$id" session_id "$P_SID"
+  [ -n "$P_ATTACH" ] && aset "$id" attach "$P_ATTACH"
   aset "$id" side_mode "$mode"
   aset "$id" status starting
   aset "$id" status_ts "$(date +%s)"

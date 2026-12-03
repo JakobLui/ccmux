@@ -6,6 +6,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/ccmux-unit.XXXXXX")
 trap '[ -n "$TMP" ] && [ -d "$TMP" ] && rm -r "$TMP"' EXIT
 export CCMUX_STATE_DIR="$TMP/state" CCMUX_SOCKET="ccmux-unit-$$" CCMUX_NOTIFY=0
+export CCMUX_CLAUDE_CMD="$HERE/fake-claude" FAKE_AGENTS="$TMP/agents.json" # never the real claude
 
 # shellcheck disable=SC1091
 . "$HERE/../bin/ccmux"
@@ -210,6 +211,39 @@ check_not "the transcript's own time when none is given" history_active sid-two
 touch "$PJ/-w-b/sid-two.jsonl"
 check "a transcript written just now" history_active sid-two
 rm -f "$STATE/history_running"
+cat >"$FAKE_AGENTS" <<'EOF'
+[
+  {
+    "pid": 1,
+    "id": "bgshort",
+    "cwd": "/w/a",
+    "kind": "background",
+    "sessionId": "sid-bg",
+    "name": "a } brace",
+    "status": "idle"
+  },
+  {
+    "pid": 2,
+    "kind": "interactive",
+    "sessionId": "sid-term",
+    "id": null,
+    "status": "busy"
+  }
+]
+EOF
+TAB=$(printf '\t')
+is "claude agents --json is read: kinds and attach ids" "$(history_running | tr '\n' '|')" \
+  "sid-bg${TAB}background${TAB}bgshort|sid-term${TAB}interactive${TAB}sid-term|"
+: >"$FAKE_AGENTS"
+is "without it, running processes are looked at instead" "$(history_running | grep -c "${TAB}process${TAB}")" "$(ps -axo args 2>/dev/null | history_running_ids | wc -l | tr -d ' ')"
+printf 'sid-bg\tbackground\tbgshort\nsid-term\tinteractive\tsid-term\n' >"$STATE/history_running"
+history_kind sid-bg 1; is "history_kind: background, with its attach id" "$H_KIND|$H_ATTACH" "background|bgshort"
+history_kind sid-term 1; is "history_kind: interactive" "$H_KIND" interactive
+history_kind sid-x "$(date +%s)"; is "history_kind: only recently written" "$H_KIND" recent
+check_not "history_kind: not running" history_kind sid-x 1
+rm -f "$STATE/history_running"
+parse_new_args /x -r sid-bg --attach bgshort
+is "--attach replaces --resume" "$P_SID|$P_ATTACH|$P_ARGS" "sid-bg|bgshort|"
 
 section "sidebar history section"
 ROWS=40 COLS=30 HOV="" SEL="" HOFF=0
@@ -244,8 +278,11 @@ printf '%s\t%s\t%s\t%s\t%s\n' 1 sid-one "$TMP/wa" "My name" x >"$STATE/history"
 printf '%s\n' sid-one >"$STATE/history_running"
 sb_load_history; sb_render >/dev/null
 case $(plain) in *"● active"*) ok "one a claude process names is marked active, however old" ;; *) no "running marked" "$(plain)" ;; esac
+printf 'sid-one\tbackground\tshort\n' >"$STATE/history_running"
+sb_load_history; sb_render >/dev/null
+case $(plain) in *"● background"*) ok "a background session is marked as one" ;; *) no "background marked" "$(plain)" ;; esac
 rm -f "$STATE/history_running"; sb_load_history; sb_render >/dev/null
-case $(plain) in *"● active"*) no "an old one is not marked" "$(plain)" ;; *) ok "an old one is not marked" ;; esac
+case $(plain) in *"● "*) no "an old one is not marked" "$(plain)" ;; *) ok "an old one is not marked" ;; esac
 unset CLAUDE_CONFIG_DIR
 
 section "generated files"

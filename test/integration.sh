@@ -13,7 +13,7 @@ TMP=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/ccmux-int.XXXXXX")" && pwd -P)
 export HOME=$TMP/home
 export CCMUX_SOCKET="ccmux-test-$$" CCMUX_STATE_DIR="$TMP/state"
 export CCMUX_CLAUDE_CMD="$HERE/fake-claude" CCMUX_USER_TMUX_CONF=0 CCMUX_NOTIFY=0
-export CCMUX_DEFAULT_MODE=shell SHELL=/bin/sh
+export CCMUX_DEFAULT_MODE=shell SHELL=/bin/sh FAKE_AGENTS="$TMP/agents.json"
 OUTER="ccmux-test-outer-$$"
 CCMUX=$HERE/../bin/ccmux
 ST=$CCMUX_STATE_DIR
@@ -239,6 +239,25 @@ check "ccmux history marks it active" eval '"$CCMUX" history | grep -q "^busy-co
 is "resume without a terminal to ask on leaves it alone" "$(ls "$ST/agents" | wc -l | tr -d ' ')" 2
 "$CCMUX" resume -f busy-conv
 is "resume -f opens it" "$(ag "$(gl active)" session_id)" busy-conv
+
+section "a background session is attached to, not resumed"
+printf '%s\n' '{"parentUuid":null,"type":"user","message":{"role":"user","content":"hi"},"cwd":"'"$TMP/proj1"'","sessionId":"bg-conv"}' \
+  '{"type":"ai-title","aiTitle":"In the background","sessionId":"bg-conv"}' >"$HOME/.claude/projects/-proj2/bg-conv.jsonl"
+touch -t 202001010000 "$HOME/.claude/projects/-proj2/bg-conv.jsonl"
+printf '%s\n' '[{"id":"bgshort","kind":"background","sessionId":"bg-conv","status":"idle"}]' >"$FAKE_AGENTS"
+check "ccmux history marks it background" eval '"$CCMUX" history | grep -q "^bg-conv  *background "'
+"$CCMUX" resume bg-conv </dev/null
+bid=$(gl active)
+is "it opens as a session, no questions asked" "$(ag "$bid" name)|$(ag "$bid" session_id)" "In the background|bg-conv"
+attached() { tm capture-pane -p -t "$(ag "$bid" claude_pane)" | grep -q 'attached: bgshort'; }
+check "with claude attach <id>" wait_for 5 attached
+: >"$FAKE_AGENTS" # it ends in the background
+say "$bid" quit
+menu() { tm capture-pane -p -t "$(ag "$bid" claude_pane)" | grep -q 'resume this conversation'; }
+check "leaving it shows the menu" wait_for 5 menu
+tm send-keys -t "$(ag "$bid" claude_pane)" r
+resumed_bg() { tm capture-pane -p -t "$(ag "$bid" claude_pane)" | grep -q 'arg: bg-conv'; }
+check "once it has ended, r resumes it instead" wait_for 5 resumed_bg
 
 section "stop"
 "$CCMUX" stop -f

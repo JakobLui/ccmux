@@ -37,9 +37,12 @@ ellipsis() { # VAR text width — cut to width, marking the cut with …
 sb_load_history() {
   local ts sid dir title f n=0 tab
   tab=$(printf '\t')
-  HS_TS=() HS_SID=() HS_DIR=() HS_TITLE=() HS_RUN=" "
+  HS_TS=() HS_SID=() HS_DIR=() HS_TITLE=() HS_RUN=" " HS_BG=" "
   if [ -f "$STATE/history_running" ]; then
-    while IFS= read -r sid; do HS_RUN="$HS_RUN$sid "; done <"$STATE/history_running"
+    while IFS="$tab" read -r sid title f; do
+      HS_RUN="$HS_RUN$sid "
+      [ "$title" = background ] && HS_BG="$HS_BG$sid "
+    done <"$STATE/history_running"
   fi
   [ -f "$STATE/history" ] || return 0
   while IFS="$tab" read -r ts sid dir title f; do
@@ -58,7 +61,7 @@ hv_line() { # text action bg — one line of the history, before scrolling
 #     ~ · 11m                read   project · age, and the read button
 # Sets HN (entries listed) and adds them to SELS after the N sessions.
 sb_history() {
-  local n=$1 live=$2 i sid group g ts title proj age bgc mark tcol rcol line w room sel=0 first=0 lastl
+  local n=$1 live=$2 i sid group g ts title proj age bgc mark tcol rcol line w room sel=0 first=0 lastl bg
   local now midnight hms
   HN=0 VN=0 VT=() VA=() VB=()
   hms=$(date '+%s %H %M %S')
@@ -87,9 +90,13 @@ sb_history() {
     ellipsis title "${HS_TITLE[$i]}" $((COLS - 3))
     hv_line "${bgc}${mark}${R}${bgc} ${tcol}${title}" "h:$sid" "$bgc"
     if [ "${HS_DIR[$i]}" = "$HOME" ]; then proj="~"; else proj=${HS_DIR[$i]##*/}; fi
-    # may still be running in another terminal (see history_active)
+    # still running: in the background, or perhaps in another terminal (history_kind)
     case $HS_RUN in *" $sid "*) ts=$now ;; esac
-    if [ $((now - ts)) -lt $HISTORY_ACTIVE_SECS ]; then
+    case $HS_BG in *" $sid "*) bg=1 ;; *) bg=0 ;; esac
+    if [ $bg = 1 ]; then
+      ellipsis proj "$proj" $((COLS - 24))
+      line="${bgc}   ${C_IDLE}${proj}${R}${bgc} ${C_RUN}● background${R}${bgc}"
+    elif [ $((now - ts)) -lt $HISTORY_ACTIVE_SECS ]; then
       ellipsis proj "$proj" $((COLS - 20))
       line="${bgc}   ${C_IDLE}${proj}${R}${bgc} ${C_RUN}● active${R}${bgc}"
     else

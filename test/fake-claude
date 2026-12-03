@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 # Fake claude: fires the hooks from --settings when you type commands.
+#   fake-claude agents --json   prints $FAKE_AGENTS (a file), like `claude agents --json`
+#   fake-claude attach <id>     stands in for opening a background session
+case $1 in
+  agents) [ -n "${FAKE_AGENTS:-}" ] && cat "$FAKE_AGENTS"; exit 0 ;;
+  attach)
+    echo "attached: $2"
+    while IFS= read -r line; do [ "$line" = quit ] && exit 3; done
+    exit 0 ;;
+esac
 settings="" sid=sess-$$
 while [ $# -gt 0 ]; do
   case $1 in
