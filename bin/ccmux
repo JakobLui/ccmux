@@ -39,7 +39,7 @@ SELF=$(resolve_path "${BASH_SOURCE[0]}")
 SELFQ=$(printf '%q' "$SELF")
 CCMUX_LIB=${CCMUX_LIB:-${SELF%/*/*}/lib/ccmux}
 
-for _m in core state status hook layout session modes tmuxconf tui sidebar tabs panes prompts history cli; do
+for _m in core state status hook layout session modes full tmuxconf tui sidebar tabs panes prompts history cli; do
   # shellcheck disable=SC1090
   . "$CCMUX_LIB/$_m.sh" || { printf 'ccmux: cannot load %s/%s.sh\n' "$CCMUX_LIB" "$_m" >&2; exit 1; }
 done
@@ -63,6 +63,7 @@ main() {
     rename) cmd_rename "$@" ;;
     side | mode) cmd_side "$@" ;;
     focus) cmd_focus "$1" ;;
+    full) cmd_full "$1" ;;
     stop | kill-server) cmd_stop "$@" ;;
     history | hist) cmd_history ;;
     resume) cmd_resume "$@" ;;
@@ -79,6 +80,7 @@ main() {
     _summary) cmd_summary "$1" ;;
     _relayout) cmd_relayout ;;
     _focus-changed) cmd_focus_changed ;;
+    _full-attach) cmd_full_attach ;;
     _diff-stream) diff_stream "${1:-$PWD}" ;;
     _hooks-file) write_hooks_file; printf '%s\n' "$STATE/hooks.json" ;;
     _prompt-new) cmd_prompt_new ;;

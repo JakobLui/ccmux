@@ -20,6 +20,7 @@ Tab|||focus next
 BTab|||focus prev
 l|M-l|M-Right|focus right-of
 h|M-h|M-Left|focus left-of
+F|M-z||full #{client_name}
 |M-.||side next
 |M-,||side prev'
 

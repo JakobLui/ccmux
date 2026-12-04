@@ -108,6 +108,7 @@ cmd_switch() {
   log "switch $id (ppid $PPID)"
   agent_exists "$id" || { msg "no such session: $id"; return 1; }
   server_running || die "ccmux is not running"
+  full_end
   lock
   ensure_placeholders
   cur=$(active_id)
@@ -164,6 +165,7 @@ cmd_cycle() { # +1 / -1
 cmd_kill() {
   local id=${1:-$(active_id)} cur next
   agent_exists "$id" || { msg "no such session: $id"; return 1; }
+  full_end
   lock
   cur=$(active_id)
   if [ "$cur" = "$id" ]; then swap_out "$id"; sclear active; fi

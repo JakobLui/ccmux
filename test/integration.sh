@@ -28,7 +28,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$HOME" "$TMP/proj1" "$TMP/proj2" "$TMP/it's here"
+mkdir -p "$HOME" "$TMP/proj1" "$TMP/proj2" "$TMP/it's here" "$TMP/bin"
+# a stand-in for yazi's ya: records what full view sends to the files tab's yazi.
+# No real file browser runs: the files tab only says there is none.
+printf '#!/bin/sh\necho "$*" >>"%s/ya.log"\n' "$TMP" >"$TMP/bin/ya"; chmod +x "$TMP/bin/ya"
+export PATH="$TMP/bin:$PATH" CCMUX_FILES=none
 ( cd "$TMP/proj1" && git init -q && echo hello >a.txt && git add . &&
   git -c user.email=a@b -c user.name=a commit -qm init && echo changed >>a.txt )
 
@@ -178,6 +182,73 @@ if wait_for 5 client_up; then
   "$CCMUX" kill 003
 else
   no "could not attach a client for the prompt tests"
+fi
+
+section "full view: the live tab in a popup"
+if client_up; then
+  "$CCMUX" switch 001
+  fm=$(ag 001 side_mode); fp=$(ag 001 "pane_$fm")
+  nclients() { tm list-clients 2>/dev/null | wc -l | tr -d ' '; }
+  full_on() { [ -n "$(gl full)" ] && [ "$(nclients)" -ge 2 ]; }
+  full_off() { [ -z "$(gl full)" ] && [ "$(nclients)" = 1 ]; }
+  "$CCMUX" full & FULL=$!
+  check "a popup with a client of its own shows it" wait_for 5 full_on
+  is "the tab's pane is in the full-view session" "$(tm display-message -p -t "$fp" '#{session_name}')" ccmux-full
+  fph=$(gl full | cut -d' ' -f3)
+  check "a placeholder holds its place in the right slot" in_main "$fph"
+  popup_wide() { [ "$(tm display-message -p -t "$fp" '#{pane_width}')" -gt "$(tm display-message -p -t "$fph" '#{pane_width}')" ]; }
+  # the popup's client attaching runs a relayout (client-attached hook): let it
+  sleep 1
+  check "the popup is wider than the right slot" popup_wide
+  is "and as wide as the popup's client" "$(tm display-message -p -t "$fp" '#{pane_width}')" "$(tm list-clients -F '#{session_name} #{client_width}' | sed -n 's/^ccmux-full //p')"
+  "$CCMUX" focus right
+  is "focus right finds the placeholder" "$(tm display-message -p -t "$(gl main_win)" '#{pane_id}')" "$fph"
+  "$CCMUX" _relayout
+  is "a relayout leaves it in the popup" "$(tm display-message -p -t "$fp" '#{session_name}')" ccmux-full
+  check "at the popup's width" popup_wide
+  check_not "with its window not pinned to a size" eval "[ -n \"\$(tm show-options -wv -t \"\$(win_of $fp)\" window-size 2>/dev/null | grep -v latest)\" ]"
+  check "and doesn't pin the main window" main_free
+  "$CCMUX" full
+  check "full again closes the popup" wait_for 5 full_off
+  wait $FULL
+  check "the pane is back in the right slot" in_main "$fp"
+  is "same tab as before" "$(ag 001 side_mode)" "$fm"
+  check_not "the full-view session is gone" eval "tm has-session -t =ccmux-full 2>/dev/null"
+  check_not "and so is its placeholder" alive "$fph"
+  "$CCMUX" full & FULL=$!
+  wait_for 5 full_on
+  "$CCMUX" switch 002
+  check "switching session ends it" wait_for 5 full_off
+  wait $FULL
+  check "the tab went home with its session" in_own 001 "$fp"
+  check "the other session's tab is shown" in_main "$(ag 002 "pane_$(ag 002 side_mode)")"
+  "$CCMUX" switch 001
+  check "and comes back with it" in_main "$fp"
+  "$CCMUX" full & FULL=$!
+  wait_for 5 full_on
+  tmux -L "$OUTER" send-keys M-z
+  check "Alt-z inside the popup closes it" wait_for 5 full_off
+  wait $FULL
+  check "the pane is back" in_main "$fp"
+  # the files tab's yazi gets the full-view ratio, and its own back afterwards
+  "$CCMUX" side files
+  printf '4242\n' >"$ST/agents/001/yazi_id"
+  "$CCMUX" full & FULL=$!
+  wait_for 5 full_on
+  ya_said() { grep -qx "$1" "$TMP/ya.log" 2>/dev/null; }
+  check "yazi is told the full-view ratio" wait_for 5 ya_said "emit-to 4242 plugin ccmux 2 2 5"
+  "$CCMUX" full
+  check "and to reset it" wait_for 5 ya_said "emit-to 4242 plugin ccmux reset"
+  wait $FULL
+  "$CCMUX" side diff
+  : >"$TMP/ya.log"
+  "$CCMUX" full & FULL=$!
+  wait_for 5 full_on
+  "$CCMUX" full; wait $FULL
+  sleep 0.5
+  check_not "another tab sends yazi nothing" test -s "$TMP/ya.log"
+else
+  no "no client for the full view tests"
 fi
 
 section "a placeholder that was killed is replaced"

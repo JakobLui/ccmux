@@ -52,7 +52,7 @@ Requires `tmux` ≥ 3.2 and `claude`. `yazi` (or `ranger`), `lazygit`, `delta` a
 cd ~/code/api && ccmux              # start (first session = current dir) or re-attach
 ccmux new ~/code/web -n web         # add a session (from anywhere, also from inside)
 ccmux new . -- --resume             # pass flags to claude after --
-ccmux ls | switch 2 | next | kill 2 | side diff | stop
+ccmux ls | switch 2 | next | kill 2 | side diff | full | stop
 ccmux history                       # past conversations, newest first
 ccmux resume <id>                   # continue one as a session (= ccmux new <its dir> -r <id>)
 ```
@@ -65,11 +65,12 @@ Keys (after your tmux prefix, default `C-b`):
 | `n` | new session (prompts for dir) | `X` / `R` | kill / rename session |
 | `f` `g` `v` `t` | right pane: files / lazygit / diff / shell | `s` `c` `e` | focus sidebar / claude / right |
 | `z` | zoom pane | `d` | detach (`ccmux` re-attaches) |
+| `F` | right pane tab in full view (again: back) | | |
 | `Tab` / `Shift-Tab` | cycle focus sidebar → claude → right | `h` / `l` | focus left / right |
 | `?` | help | | |
 
 Without the prefix: `Alt-j` / `Alt-k` next / previous session, `Alt-h` / `Alt-l` focus left /
-right, `Alt-1`–`9` jump to session N, `Alt-n` new session, `Alt-.` / `Alt-,` next / previous tab in the
+right, `Alt-1`–`9` jump to session N, `Alt-n` new session, `Alt-z` full view, `Alt-.` / `Alt-,` next / previous tab in the
 right pane (in the shell tab this takes over zsh/bash's Alt-. "insert last argument"). Alt-arrows do the same as `Alt-k/j/h/l`
 (`CCMUX_ARROW_KEYS=0` leaves them to Claude, which uses them for its diff list and word jumps). These avoid every Alt key Claude Code
 uses. On macOS, make Option send Alt (iTerm2: Profiles → Keys → Option key = Esc+; Terminal.app:
@@ -104,6 +105,13 @@ dir that puts editor rules for those in front of your own config (`~/.config/yaz
 `~/.config/ranger/rifle.conf`). The rest of your config is used as is, and outside ccmux nothing
 changes. A `yazi.toml` with its own `[open]` table is used unchanged. `CCMUX_EDIT_RULES=0` turns this off.
 
+**Full view**: `Alt-z` (or `prefix F`, or the ⤢ at the right end of the tab bar) opens the right pane's
+tab in a large popup over everything, like the editor. It is the same yazi, lazygit, diff or shell, not a
+copy: what you do there is still there afterwards. `Alt-z` again (or `prefix d`) puts it back in the right
+pane; so does switching session or tab. With room to spare, yazi switches to its own column ratio there
+(`CCMUX_YAZI_FULL_RATIO`, default `2,2,5`) and back when the tab returns: a small yazi plugin that ccmux
+adds to its yazi config does that, reached with `ya emit-to` (yazi ≥ 25.5).
+
 When claude exits, its pane offers to **r**esume the same conversation (`--resume <id>`),
 start a **n**ew one, open a **s**hell, or close the session (**x**).
 
@@ -124,7 +132,7 @@ start a **n**ew one, open a **s**hell, or close the session (**x**).
 `~/.config/ccmux/config` (bash, created by the installer, see `ccmux.conf.example`):
 `CCMUX_CLAUDE_CMD`, `CCMUX_SIDEBAR_WIDTH`, `CCMUX_RIGHT_WIDTH`, `CCMUX_DEFAULT_MODE`,
 `CCMUX_NOTIFY` (`1`/`0`/`always`), `CCMUX_USER_TMUX_CONF`, `CCMUX_EDIT_POPUP`, `CCMUX_FILES`,
-`CCMUX_EDIT_RULES`, `CCMUX_YAZI_RATIO`, `CCMUX_ALT_KEYS`,
+`CCMUX_EDIT_RULES`, `CCMUX_YAZI_RATIO`, `CCMUX_YAZI_FULL_RATIO`, `CCMUX_ALT_KEYS`,
 `CCMUX_PREFIX`, `CCMUX_POINTER`, `CCMUX_FOCUS_RESIZE`, `CCMUX_HISTORY`.
 
 ## Known limitations

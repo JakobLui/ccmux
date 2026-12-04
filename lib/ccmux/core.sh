@@ -34,6 +34,7 @@ ccmux_init() {
   : "${CCMUX_EDIT_POPUP:=1}"           # open the editor in a tmux popup
   : "${CCMUX_FILES:=auto}"             # files tab: auto (yazi, else ranger) | yazi | ranger
   : "${CCMUX_YAZI_RATIO=1,2,4}"       # yazi columns: parent, files, preview; empty = yazi's own
+  : "${CCMUX_YAZI_FULL_RATIO=2,2,5}"  # the same in full view; empty = as in the pane
   : "${CCMUX_EDIT_RULES:=${CCMUX_RANGER_EDIT_RULES:-1}}" # yazi/ranger open yaml/toml/ts/... in the editor
   : "${CCMUX_ALT_KEYS:=1}"             # prefix-less Alt-j/k/h/l/n/1-9 (see usage)
   : "${CCMUX_ARROW_KEYS:=1}"           # Alt-arrows = Alt-k/j/h/l (takes Alt-arrows from claude)
@@ -73,12 +74,14 @@ pane_alive() { [ -n "$1" ] && [ "$(tmux -L "$SOCK" display-message -p -t "$1" '#
 server_running() { t has-session -t "=$SESSION" 2>/dev/null; }
 short_path() { case $1 in "$HOME") printf '~' ;; "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac; }
 
-tmux_version_ok() { # >= 3.2 needed for popups and terminal-features
+tmux_version_ok() { tmux_at_least 3 2; } # popups and terminal-features
+
+tmux_at_least() { # MAJOR MINOR
   local v
   v=$(tmux -V 2>/dev/null | sed 's/[^0-9.]*\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/')
   # shellcheck disable=SC2086
-  set -- $v
-  [ -n "$1" ] && { [ "$1" -gt 3 ] || { [ "$1" -eq 3 ] && [ "${2:-0}" -ge 2 ]; }; }
+  set -- $v "$1" "$2"
+  [ -n "$1" ] && [ -n "$3" ] && { [ "$1" -gt "$3" ] || { [ "$1" -eq "$3" ] && [ "${2:-0}" -ge "$4" ]; }; }
 }
 
 msg() { if [ -n "${TMUX:-}" ] || server_running; then t display-message -d 3000 "ccmux: $*" 2>/dev/null || printf 'ccmux: %s\n' "$*" >&2; else printf 'ccmux: %s\n' "$*" >&2; fi; }

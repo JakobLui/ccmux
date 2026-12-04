@@ -26,6 +26,10 @@
 # Yazi's own default is 1,4,3; empty uses that (or your ~/.config/yazi [mgr]).
 #CCMUX_YAZI_RATIO=1,2,4
 
+# The same in full view (Alt-z), where there is room for more: empty keeps the
+# ratio above. Needs yazi >= 25.5 and its `ya` command.
+#CCMUX_YAZI_FULL_RATIO=2,2,5
+
 # Open files from yazi/ranger/lazygit in a large tmux popup instead of the narrow pane
 #CCMUX_EDIT_POPUP=1
 

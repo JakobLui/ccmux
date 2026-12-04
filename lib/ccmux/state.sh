@@ -9,6 +9,7 @@
 #     main_win bar tabs          tmux ids of the main window, sidebar, tab bar
 #     ph_mid ph_side             the two placeholder panes
 #     wide                       1 while the right pane has claude's width
+#     full                       "ID PANE PLACEHOLDER" while a tab is in full view (full.sh)
 #   $STATE/agents/<id>/<key>     per session; <id> is digits only
 #     name dir args created
 #     status status_msg status_ts
@@ -70,7 +71,7 @@ state_reset() {
   [ -n "$STATE" ] && [ -n "$AGENTS" ] || return 1
   local id
   for id in $(list_agents); do agent_remove "$id"; done
-  sclear active seq wide
+  sclear active seq wide full
   [ -d "$STATE/lock" ] && { rm -f "${STATE:?}/lock/pid"; rmdir "$STATE/lock" 2>/dev/null; }
   mkdir -p "$AGENTS"
 }
@@ -80,6 +81,11 @@ aside() {
   local __m
   aread __m "$2" side_mode
   aread "$1" "$2" "pane_$__m"
+  # in full view the pane is in the popup and a placeholder holds its slot
+  [ -f "$STATE/full" ] || return 0
+  local __full # not __f: sread's own local would hide it
+  sread __full full
+  case $__full in "$2 ${!1} "*) eval "$1=\${__full##* }" ;; esac
 }
 
 # One lock for everything that moves panes or creates/removes sessions.

@@ -75,6 +75,8 @@ cmd_placeholder() {
   printf '%s[?25l' "$E"
   if [ "$1" = blank ]; then
     draw() { printf '%s[2J' "$E"; }
+  elif [ "$1" = full ]; then
+    draw() { center_msg "${D}shown in full view${R}" "" "${D}Alt-z or prefix F to bring it back${R}"; }
   elif [ "$1" = mid ]; then
     draw() { center_msg "${C_ACC}${B}ccmux${R}" "" "${D}no session selected${R}" "" \
       "click ${B}+ new session${R} in the sidebar" "or press ${B}prefix n${R}"; }

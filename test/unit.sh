@@ -79,6 +79,19 @@ for m in $MODES; do
 done
 check_not "mode_for_key rejects other keys" mode_for_key Z
 
+section "full view"
+mkdir -p "$AGENTS/009"; aset 009 side_mode git; aset 009 pane_git %41
+aside P 009; is "aside: the tab's pane" "$P" %41
+sset full "009 %41 %77"
+aside P 009; is "aside in full view: the placeholder in its slot" "$P" %77
+aset 009 side_mode diff; aset 009 pane_diff %42
+aside P 009; is "aside: another tab is not affected" "$P" %42
+sset full "0091 %42 %77"
+aside P 009; is "aside: another session's full view is not this one" "$P" %42
+sclear full; agent_remove 009
+check_not "tmux_at_least 99 0" tmux_at_least 99 0
+check "tmux_at_least 1 0" tmux_at_least 1 0
+
 section "files tab"
 BIN=$TMP/bin; mkdir -p "$BIN"
 fake() { printf '#!/bin/sh\n%s\n' "${2:-exit 0}" >"$BIN/$1"; chmod +x "$BIN/$1"; }
@@ -123,6 +136,20 @@ is "CCMUX_EDIT_RULES=0 and no ratio: plain yazi" "$(CCMUX_EDIT_RULES=0 CCMUX_YAZ
 C=$(CCMUX_YAZI_RATIO="0, 1,3" yazi_confdir 001)
 check "CCMUX_YAZI_RATIO is used" grep -q '^ratio = \[ 0, 1, 3 \]$' "$C/yazi.toml"
 is "a bad CCMUX_YAZI_RATIO is ignored" "$(CCMUX_EDIT_RULES=0 CCMUX_YAZI_RATIO='1];x' yazi_confdir 001)" ""
+# full view's ratio plugin: needs ya and a new yazi
+mkdir -p "$YU/plugins/theirs.yazi"
+check_not "no ya: no plugin" test -e "$(yazi_confdir 001)/plugins/ccmux.yazi"
+check "no ya: the user's plugins dir is linked as is" test -L "$(yazi_confdir 001)/plugins"
+fake ya
+C=$(yazi_confdir 001)
+check "the plugin is written" grep -q 'Tab.layout = function' "$C/plugins/ccmux.yazi/main.lua"
+check "next to the user's plugins" test -L "$C/plugins/theirs.yazi"
+check_not "whose folder is not touched" test -e "$YU/plugins/ccmux.yazi"
+check_not "CCMUX_YAZI_FULL_RATIO empty: no plugin" test -e "$(CCMUX_YAZI_FULL_RATIO='' yazi_confdir 001)/plugins/ccmux.yazi"
+fake yazi 'echo "Yazi 25.4.8"'
+check_not "old yazi: no plugin" test -e "$(yazi_confdir 001)/plugins/ccmux.yazi"
+fake yazi 'echo "Yazi 26.9.1"'
+rm -rf "$YU/plugins" "$BIN/ya"
 unset XDG_CONFIG_HOME
 fake fdfind; S=$(tool_shims)
 check "fdfind is linked as fd" test -L "$S/fd"

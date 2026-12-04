@@ -17,18 +17,27 @@ tb_render() {
     pos=$((pos + ${#lab} + 2))
     line="$line "; pos=$((pos + 1))
   done
+  # full-view button at the right end (columns FS..COLS), the path before it
+  FS=0
+  if [ -n "$active" ] && [ "$COLS" -gt $((pos + 4)) ]; then
+    FS=$((COLS - 2))
+    if [ "$HOV" = f ]; then lab="$(bg 238)$(fg 231) ⤢ ${R}"; else lab="${D} ⤢ ${R}"; fi
+  fi
   if [ -n "$dir" ]; then
     path=$(short_path "$dir")
     col=$((COLS - ${#path}))
+    [ $FS -gt 0 ] && col=$((FS - 1 - ${#path}))
     if [ $col -gt $((pos + 1)) ]; then line="$line${E}[${col}G${D}${path}${R}"; fi
   fi
+  [ $FS -gt 0 ] && line="$line${E}[${FS}G$lab"
   printf '%s[H%s[2K%s%s[J' "$E" "$E" "$line" "$E"
 }
 
-tb_target() { # x → TGT: t:MODE for a clickable (inactive) tab, else ""
+tb_target() { # x → TGT: t:MODE for a clickable (inactive) tab, f for full view, else ""
   local i a mode
   TGT=""
   a=$(active_id); [ -n "$a" ] || return 0
+  [ "${FS:-0}" -gt 0 ] && [ "$1" -ge "$FS" ] && { TGT=f; return 0; }
   aread mode "$a" side_mode
   for i in "${!TN[@]}"; do
     if [ "$1" -ge "${TS[$i]}" ] && [ "$1" -le "${TE[$i]}" ] && [ "${TN[$i]}" != "$mode" ]; then TGT="t:${TN[$i]}"; fi
@@ -47,6 +56,8 @@ cmd_tabs() {
       timeout) hover_tick ;;
       leave) hover_to "" || draw=0 ;;
       click)
+        # full view blocks until its popup closes: not in this loop
+        [ "${FS:-0}" -gt 0 ] && [ "$MX" -ge "$FS" ] && ( "$SELF" full >/dev/null 2>&1 & )
         for i in "${!TN[@]}"; do
           if [ "$MX" -ge "${TS[$i]}" ] && [ "$MX" -le "${TE[$i]}" ]; then "$SELF" side "${TN[$i]}"; fi
         done

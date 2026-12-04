@@ -50,6 +50,7 @@ usage:
   ccmux ls                                 list sessions
   ccmux switch <id> | next | prev | nth N  switch the active session
   ccmux side files|git|diff|shell|next|prev [id]   change the right pane tab
+  ccmux full                               right pane tab in a large popup (again: back)
   ccmux rename <id> <name>                 rename a session
   ccmux kill [id]                          close a session (default: active)
   ccmux stop [-f]                          kill everything
@@ -60,12 +61,14 @@ keys (after the tmux prefix, default C-b):
   n       new session                X     kill session      R  rename
   f g v t right pane: files / lazygit / diff / shell
   s c e   focus sidebar / claude / right pane      z  zoom pane
+  F       right pane tab in full view (a large popup); F again brings it back
   Tab     cycle focus (Shift-Tab back)     h / l  focus left / right
 
 without the prefix (CCMUX_ALT_KEYS=1):
   Alt-j / Alt-k   next / prev session      Alt-1..9  jump to session N
   Alt-h / Alt-l   focus left / right       Alt-n     new session
   Alt-. / Alt-,   next / prev tab in the right pane
+  Alt-z           right pane tab in full view / back
   Alt-arrows      same as Alt-k/j/h/l (CCMUX_ARROW_KEYS=0 gives them back to claude)
   (macOS: let Option send Alt — iTerm2: Profiles > Keys > Option = Esc+,
    Terminal.app: "Use Option as Meta key", Ghostty: macos-option-as-alt = true)

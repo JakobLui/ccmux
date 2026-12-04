@@ -90,13 +90,16 @@ relayout() {
   slot_sizes
   # Hidden tab panes each sit alone in a window of their own, sized like the
   # right slot. Where a pane is comes from tmux, not from our state.
-  local id m p pw aw
+  # A tab in full view is in the popup's window, which its client sizes.
+  local id m p pw aw full
+  sread full full
   for id in $(list_agents); do
     fit_agent "$id"
     aread aw "$id" win
     for m in $MODES; do
       aread p "$id" "pane_$m"
       [ -n "$p" ] || continue
+      case $full in *" $p "*) continue ;; esac
       pw=$(t display-message -p -t "$p" '#{window_id}' 2>/dev/null)
       [ -n "$pw" ] && [ "$pw" != "$aw" ] && fit_window "$pw" "$SIDEW" "$SIDEH"
     done

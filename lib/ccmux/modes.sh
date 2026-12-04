@@ -45,6 +45,7 @@ cmd_side() {
   agent_exists "$id" || { msg "no active session"; return 1; }
   case $mode in next | prev) mode=$(side_cycle "$id" "$mode") ;; esac
   is_mode "$mode" || { msg "unknown mode '$mode' (${MODES// /|}|next|prev)"; return 1; }
+  full_end
   lock
   aread dir "$id" dir; aread cur "$id" side_mode; aread sp "$id" "pane_$cur"
   tp=$sp
@@ -223,22 +224,64 @@ yazi_rules() { # new(1|0) → the [open] table
   printf '  { mime = "application/{yaml,x-yaml,toml,x-toml,xml,sql,x-sh,x-shellscript,x-perl,x-python,x-ruby,x-php,ld+json,x-ndjson,graphql}", use = [ "edit", "reveal" ] },\n]\n'
 }
 
+# Full view gives yazi a ratio of its own (CCMUX_YAZI_FULL_RATIO). Yazi reads
+# its ratio once, at start; this plugin swaps the layout function of a running
+# yazi (as yazi's own toggle-pane does), driven from full.sh with
+# `ya emit-to <client id> plugin ccmux "P C V" | reset`. Yazi >= 25.5 only.
+YAZI_PLUGIN='--- @sync entry
+-- ccmux: "P C V" lays the columns out in that ratio, "reset" restores the default
+local function entry(st, job)
+	local a = job.args or {}
+	if a[1] == "reset" then
+		if st.old then Tab.layout, st.old = st.old, nil end
+	else
+		local p, c, v = tonumber(a[1]), tonumber(a[2]), tonumber(a[3])
+		if not (p and c and v) or p + c + v <= 0 then return end
+		st.old = st.old or Tab.layout
+		Tab.layout = function(self)
+			local all = p + c + v
+			self._chunks = ui.Layout()
+				:direction(ui.Layout.HORIZONTAL)
+				:constraints({ ui.Constraint.Ratio(p, all), ui.Constraint.Ratio(c, all), ui.Constraint.Ratio(v, all) })
+				:split(self._area)
+		end
+	end
+	ya.emit("app:resize", {})
+end
+return { entry = entry }'
+
+ratio_ok() { case $1 in "" | *[!0-9,\ ]*) return 1 ;; esac; }
+
 yazi_confdir() { # id → path for YAZI_CONFIG_HOME, or nothing (plain yazi)
-  local user=${YAZI_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yazi} dir=$AGENTS/$1/yazi f
-  local open=$CCMUX_EDIT_RULES layout=1 new=0
-  case $CCMUX_YAZI_RATIO in "" | *[!0-9,\ ]*) layout=0 ;; esac
+  local user=${YAZI_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yazi} dir=$AGENTS/$1/yazi f p
+  local open=$CCMUX_EDIT_RULES layout=1 new=0 plugin=1
+  ratio_ok "$CCMUX_YAZI_RATIO" || layout=0
+  ratio_ok "$CCMUX_YAZI_FULL_RATIO" && has ya || plugin=0
+  yazi_is_new && new=1
+  [ $new = 1 ] || plugin=0
   if [ -f "$user/yazi.toml" ]; then
     grep -q -E '^[[:space:]]*\[open\]|^[[:space:]]*open[[:space:]]*[.=]|prepend_rules' "$user/yazi.toml" && open=0
     grep -q -E '^[[:space:]]*\[(mgr|manager)\]|^[[:space:]]*(mgr|manager)[[:space:]]*[.=]' "$user/yazi.toml" && layout=0
   fi
-  [ "$open" = 1 ] || [ $layout = 1 ] || return 0
-  yazi_is_new && new=1
+  [ "$open" = 1 ] || [ $layout = 1 ] || [ $plugin = 1 ] || return 0
   # rebuilt on every start so changes to the user's config apply
   rm -rf "$dir" && mkdir -p "$dir" || return 0
   for f in "$user"/* "$user"/.[!.]*; do
     [ -e "$f" ] || continue
-    [ "${f##*/}" = yazi.toml ] || ln -s "$f" "$dir/${f##*/}"
+    case ${f##*/} in
+      yazi.toml) ;;
+      plugins) [ $plugin = 1 ] || ln -s "$f" "$dir/plugins" ;;
+      *) ln -s "$f" "$dir/${f##*/}" ;;
+    esac
   done
+  if [ $plugin = 1 ]; then
+    # the user's plugins, linked one by one, next to ccmux's own
+    mkdir -p "$dir/plugins/ccmux.yazi" || return 0
+    for p in "$user"/plugins/*; do
+      [ -e "$p" ] && [ "${p##*/}" != ccmux.yazi ] && ln -s "$p" "$dir/plugins/${p##*/}"
+    done
+    printf '%s\n' "$YAZI_PLUGIN" >"$dir/plugins/ccmux.yazi/main.lua" || return 0
+  fi
   {
     [ -f "$user/yazi.toml" ] && cat "$user/yazi.toml" && echo
     if [ $layout = 1 ]; then yazi_layout $new; fi
@@ -272,8 +315,16 @@ mode_run_files() { # id dir
     yazi)
       shims=$(tool_shims); [ -n "$shims" ] && PATH=$shims:$PATH
       conf=$(yazi_confdir "$1")
-      if [ -n "$conf" ]; then YAZI_CONFIG_HOME=$conf yazi "$2"; else yazi "$2"; fi ;;
+      if [ -n "$conf" ] && [ -f "$conf/plugins/ccmux.yazi/main.lua" ]; then
+        # a known client id lets full view reach this yazi (ya emit-to)
+        aset "$1" yazi_id "$$"
+        YAZI_CONFIG_HOME=$conf yazi --client-id "$$" "$2"
+      else
+        aset "$1" yazi_id ""
+        if [ -n "$conf" ]; then YAZI_CONFIG_HOME=$conf yazi "$2"; else yazi "$2"; fi
+      fi ;;
     ranger)
+      aset "$1" yazi_id ""
       conf=$(ranger_confdir "$1")
       if [ -n "$conf" ]; then ranger --confdir="$conf" "$2"; else ranger "$2"; fi ;;
     *)
