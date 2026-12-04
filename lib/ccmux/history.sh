@@ -43,9 +43,10 @@ history_scan() (
   [ -n "$files" ] || { rm -f "$STATE/history"; exit 0; }
   : >"$out" || exit 1
   # One grep over every file, one awk to keep the first cwd and the last of each title.
+  # The order goes in through the environment: BSD awk refuses a -v with a newline.
   # shellcheck disable=SC2086
   grep -H -o -E '^\{"type":"(agent-name|ai-title|last-prompt)","[a-zA-Z]+":"([^"\\]|\\.)*"|"cwd":"([^"\\]|\\.)*"' -- $files 2>/dev/null |
-    LC_ALL=C awk -v order="$files" '
+    HISTORY_ORDER=$files LC_ALL=C awk '
       function unesc(s,   o, i, c) {
         o = ""
         for (i = 1; i <= length(s); i++) {
@@ -74,7 +75,7 @@ history_scan() (
         else last[f] = v
       }
       END {
-        n = split(order, fs, "\n")
+        n = split(ENVIRON["HISTORY_ORDER"], fs, "\n")
         for (i = 1; i <= n; i++) {
           f = fs[i]
           t = (f in name) ? name[f] : (f in ai) ? ai[f] : (f in last) ? last[f] : ""

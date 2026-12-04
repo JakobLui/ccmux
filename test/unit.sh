@@ -191,7 +191,7 @@ check "history_find without the cache" history_find sid-one
 is "history_find reads the transcript" "$H_DIR|$H_TITLE" "/w/a|My name"
 check_not "history_find rejects a path" history_find "../x"
 CCMUX_HISTORY=40 history_scan
-OUT=$(history_render "$PJ/-w-a/sid-one.jsonl" | sed "s/${E}\[[0-9;]*m//g")
+OUT=$(history_render "$PJ/-w-a/sid-one.jsonl" | LC_ALL=C sed "s/${E}\[[0-9;]*m//g")
 case $OUT in *"fix the \"bug\""*"  please æøå 😀"*) ok "prompt, unescaped, with \\u escapes as UTF-8" ;; *) no "prompt rendered" "$OUT" ;; esac
 case $OUT in *"› /model opus"*) ok "slash command shown" ;; *) no "slash command shown" "$OUT" ;; esac
 case $OUT in *"Looking at it."*"⏵ Bash: List files"*"⏵ Read: /w/a/x.txt"*"Done."*) ok "replies and tool calls in order" ;; *) no "replies and tool calls" "$OUT" ;; esac
@@ -271,7 +271,7 @@ ellipsis T "abc" 4; is "ellipsis leaves short text alone" "$T" "abc"
 age_to T 7200; is "age_to" "$T" 2h
 ROWS=8 sb_render >/dev/null
 is "a short sidebar still renders and keeps the selection" "$SEL" h:sid-one
-plain() { printf '%s' "$BUF" | sed "s/${E}\[[0-9;]*[A-Za-z]//g"; }
+plain() { printf '%s' "$BUF" | LC_ALL=C sed "s/${E}\[[0-9;]*[A-Za-z]//g"; }
 ROWS=40; sb_render >/dev/null
 case $(plain) in *"● active"*) ok "a conversation written to just now is marked active" ;; *) no "marked active" "$(plain)" ;; esac
 printf '%s\t%s\t%s\t%s\t%s\n' 1 sid-one "$TMP/wa" "My name" x >"$STATE/history"

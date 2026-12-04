@@ -65,7 +65,7 @@ center_msg() { # lines...
   while [ $i -lt $top ]; do echo; i=$((i + 1)); done
   for line in "$@"; do
     local plain
-    plain=$(printf '%s' "$line" | sed "s/${E}\[[0-9;]*m//g")
+    plain=$(printf '%s' "$line" | LC_ALL=C sed "s/${E}\[[0-9;]*m//g")
     pad=$(( (cols - ${#plain}) / 2 )); [ $pad -lt 0 ] && pad=0
     printf '%*s%s\n' "$pad" '' "$line"
   done
