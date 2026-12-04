@@ -33,6 +33,15 @@ mkdir -p "$HOME" "$TMP/proj1" "$TMP/proj2" "$TMP/it's here" "$TMP/bin"
 # No real file browser runs: the files tab only says there is none.
 printf '#!/bin/sh\necho "$*" >>"%s/ya.log"\n' "$TMP" >"$TMP/bin/ya"; chmod +x "$TMP/bin/ya"
 export PATH="$TMP/bin:$PATH" CCMUX_FILES=none
+export CCMUX_DEBUG=1 # $ST/debug.log, shown when a timing check fails
+debug_dump() {
+  echo "    --- debug: lock: $(ls -A "$ST/lock" 2>/dev/null | tr '\n' ' ')pid=$(cat "$ST/lock/pid" 2>/dev/null) full=$(gl full)"
+  echo "    sidebar pane: $(tm display-message -p -t "$(gl bar)" '#{pane_id} dead=#{pane_dead} #{pane_current_command}' 2>/dev/null)"
+  echo "    clients: $(tm list-clients -F '#{session_name}' 2>/dev/null | tr '\n' ' ')"
+  echo "    test ccmux processes: $(ps -eo pid,args 2>/dev/null | grep -F "$CCMUX " | grep -v -F 'sh -c' | sed 's/^ *//; s|[^ ]*/bin/ccmux|ccmux|' | cut -c1-60 | tr '\n' ';')"
+  grep -v ' ev=' "$ST/debug.log" 2>/dev/null | tail -n 15 | sed 's/^/    /'
+  echo "    last sidebar events: $(grep "$(gl bar) ev=" "$ST/debug.log" 2>/dev/null | tail -n 5 | sed 's/.* ev=\([a-z]*\).*/\1/' | tr '\n' ' ')"
+}
 ( cd "$TMP/proj1" && git init -q && echo hello >a.txt && git add . &&
   git -c user.email=a@b -c user.name=a commit -qm init && echo changed >>a.txt )
 
@@ -194,6 +203,7 @@ if client_up; then
   "$CCMUX" full & FULL=$!
   check "a popup with a client of its own shows it" wait_for 5 full_on
   is "the tab's pane is in the full-view session" "$(tm display-message -p -t "$fp" '#{session_name}')" ccmux-full
+  is "which has no status bar of its own" "$(tm show -v -t =ccmux-full: status)" off
   fph=$(gl full | cut -d' ' -f3)
   check "a placeholder holds its place in the right slot" in_main "$fph"
   popup_wide() { [ "$(tm display-message -p -t "$fp" '#{pane_width}')" -gt "$(tm display-message -p -t "$fph" '#{pane_width}')" ]; }
@@ -284,6 +294,7 @@ id=$(gl active)
 tm kill-pane -t "$(ag "$id" claude_pane)"
 gone() { [ ! -d "$ST/agents/$id" ]; }
 check "pruned by the sidebar" wait_for 12 gone
+gone || debug_dump
 
 section "resume a past conversation"
 mkdir -p "$HOME/.claude/projects/-proj2"

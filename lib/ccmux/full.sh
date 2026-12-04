@@ -23,19 +23,25 @@ cmd_full() { # [client]: open the active session's tab in full view, or end it
   id=$(active_id)
   [ -n "$id" ] || { msg "no active session"; return 1; }
   lock
+  # pressed twice quickly: the first one may have opened it while we waited
+  if full_active; then unlock; full_end; return 0; fi
   aread mode "$id" side_mode; aread dir "$id" dir; aread pane "$id" "pane_$mode"
   if ! pane_alive "$pane"; then unlock; msg "no $mode tab to show"; return 1; fi
-  t kill-session -t "=$(full_session)" 2>/dev/null # left over from a crash
+  # Left over from a crash. Safe to kill: `full` is written before a tab's pane
+  # goes in, so with no `full` there is no live pane in it.
+  t kill-session -t "=$(full_session)" 2>/dev/null
   if ! ph=$(t new-session -d -s "$(full_session)" -x 80 -y 24 -P -F '#{pane_id}' "$SELFQ _placeholder full"); then
     unlock; msg "could not open the full view"; return 1
   fi
   # the popup's client sizes the window, has no status bar of its own
-  t set -t "=$(full_session)" status off \; set -w -t "=$(full_session):" window-size latest 2>/dev/null
+  # (set-option takes a pane target: "=session" alone is not one, "=session:" is)
+  t set -t "=$(full_session):" status off \; set -w -t "=$(full_session):" window-size latest 2>/dev/null
+  sset full "$id $pane $ph"
   if ! t swap-pane -d -s "$pane" -t "$ph"; then
+    sclear full
     t kill-session -t "=$(full_session)" 2>/dev/null
     unlock; msg "could not open the full view"; return 1
   fi
-  sset full "$id $pane $ph"
   unlock
   poke
   [ "$mode" = files ] && yazi_full_layout "$id" on
