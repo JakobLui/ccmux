@@ -158,7 +158,7 @@ RIFLE_RULES="# ccmux: text-like files that rifle's defaults send to xdg-open / o
 "
 
 ranger_confdir() { # id → path for ranger --confdir, or nothing (plain ranger)
-  [ "$CCMUX_RANGER_EDIT_RULES" = 1 ] || return 0
+  [ "$CCMUX_EDIT_RULES" = 1 ] || return 0
   local user=${XDG_CONFIG_HOME:-$HOME/.config}/ranger dir=$AGENTS/$1/ranger
   local def=$STATE/ranger-default rifle f
   if [ -f "$user/rifle.conf" ]; then rifle=$user/rifle.conf
@@ -181,15 +181,105 @@ ranger_confdir() { # id → path for ranger --confdir, or nothing (plain ranger)
   printf '%s' "$dir"
 }
 
-mode_run_files() { # id dir
-  local conf
-  if has ranger; then
-    conf=$(ranger_confdir "$1")
-    if [ -n "$conf" ]; then ranger --confdir="$conf" "$2"; else ranger "$2"; fi
-  else
-    printf '\n  %sranger is not installed%s\n\n  brew install ranger\n  (or: pip install ranger-fm)\n\n  prefix %s: shell · prefix %s: diff\n' "$B" "$R" "$(mode_key shell)" "$(mode_key diff)"
-    wait_key
+# Yazi has the same gap: it hands only text/* and a few application/* types to
+# $EDITOR, and the rest of a codebase (yaml, toml, .ts...) to xdg-open / open.
+# Its config dir moves with YAZI_CONFIG_HOME, so the same trick: the user's
+# files symlinked in, and a yazi.toml that adds editor rules in front of the
+# defaults and, as the right pane is narrow, gives the preview column more
+# room (CCMUX_YAZI_RATIO). A table the user's yazi.toml already has is left
+# out (TOML can't hold it twice); with nothing left to add, yazi runs on the
+# user's config as is.
+YAZI_EXTS='yml,yaml,toml,json,json5,jsonc,ndjson,ini,cfg,conf,env,lock,ts,tsx,mts,cts,js,jsx,mjs,cjs,vue,svelte,astro,go,rs,kt,kts,swift,lua,zig,nix,hcl,tf,tfvars,graphql,gql,proto,prisma,sql,gradle,properties,md,mdx,rst,org,adoc,log,diff,patch,sh,bash,zsh,fish,ps1,py,rb,php,pl,c,h,cc,cpp,hpp,java,cs,scala,ex,exs,erl,hs,ml,clj,dart,r,jl,xml,csv,tsv,txt'
+YAZI_NAMES='.env*,.*rc,Dockerfile*,Containerfile,Makefile,Justfile,Gemfile,Procfile,Brewfile,Caddyfile,Vagrantfile'
+
+# Yazi 25.5 renamed [manager] → [mgr] and the open rules' file-name key name → url.
+yazi_is_new() {
+  local v
+  # "Yazi 25.4.8 (...)" on one line, or "Yazi" then "    Version: 26.9.1 (...)"
+  v=$(yazi --version 2>/dev/null | sed -n 's/^[^0-9]*\([0-9][0-9]*\)\.\([0-9][0-9]*\)\..*/\1 \2/p' | head -n 1)
+  [ -n "$v" ] || return 0 # unknown: assume current
+  # shellcheck disable=SC2086
+  set -- $v
+  [ "$1" -gt 25 ] || { [ "$1" = 25 ] && [ "$2" -ge 5 ]; }
+}
+
+yazi_layout() { # new(1|0) → the [mgr] table with the column ratio
+  local table=mgr
+  [ "$1" = 1 ] || table=manager
+  printf '# ccmux: more room for the preview in the narrow right pane\n[%s]\nratio = [ %s ]\n\n' "$table" "$(printf '%s' "$CCMUX_YAZI_RATIO" | sed 's/ //g; s/,/, /g')"
+}
+
+yazi_rules() { # new(1|0) → the [open] table
+  local key=url
+  [ "$1" = 1 ] || key=name
+  printf '# ccmux: text-like files that the defaults send to xdg-open / open\n[open]\nprepend_rules = [\n'
+  printf '  { %s = "*.{%s}", use = [ "edit", "reveal" ] },\n' "$key" "$YAZI_EXTS"
+  printf '  { %s = "{%s}", use = [ "edit", "reveal" ] },\n' "$key" "$YAZI_NAMES"
+  [ $key = url ] && {
+    # url globs may see the whole path: also match below any folder
+    printf '  { url = "**/*.{%s}", use = [ "edit", "reveal" ] },\n' "$YAZI_EXTS"
+    printf '  { url = "**/{%s}", use = [ "edit", "reveal" ] },\n' "$YAZI_NAMES"
+  }
+  printf '  { mime = "application/{yaml,x-yaml,toml,x-toml,xml,sql,x-sh,x-shellscript,x-perl,x-python,x-ruby,x-php,ld+json,x-ndjson,graphql}", use = [ "edit", "reveal" ] },\n]\n'
+}
+
+yazi_confdir() { # id → path for YAZI_CONFIG_HOME, or nothing (plain yazi)
+  local user=${YAZI_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yazi} dir=$AGENTS/$1/yazi f
+  local open=$CCMUX_EDIT_RULES layout=1 new=0
+  case $CCMUX_YAZI_RATIO in "" | *[!0-9,\ ]*) layout=0 ;; esac
+  if [ -f "$user/yazi.toml" ]; then
+    grep -q -E '^[[:space:]]*\[open\]|^[[:space:]]*open[[:space:]]*[.=]|prepend_rules' "$user/yazi.toml" && open=0
+    grep -q -E '^[[:space:]]*\[(mgr|manager)\]|^[[:space:]]*(mgr|manager)[[:space:]]*[.=]' "$user/yazi.toml" && layout=0
   fi
+  [ "$open" = 1 ] || [ $layout = 1 ] || return 0
+  yazi_is_new && new=1
+  # rebuilt on every start so changes to the user's config apply
+  rm -rf "$dir" && mkdir -p "$dir" || return 0
+  for f in "$user"/* "$user"/.[!.]*; do
+    [ -e "$f" ] || continue
+    [ "${f##*/}" = yazi.toml ] || ln -s "$f" "$dir/${f##*/}"
+  done
+  {
+    [ -f "$user/yazi.toml" ] && cat "$user/yazi.toml" && echo
+    if [ $layout = 1 ]; then yazi_layout $new; fi
+    if [ "$open" = 1 ]; then yazi_rules $new; fi
+  } >"$dir/yazi.toml" || return 0
+  printf '%s' "$dir"
+}
+
+# Yazi's search runs `fd`, which Debian and Ubuntu install as fdfind (and bat as batcat).
+tool_shims() { # → a PATH entry with fd/bat links where only the Debian names exist
+  local dir=$STATE/bin pair
+  for pair in fd:fdfind bat:batcat; do
+    has "${pair%%:*}" && continue
+    has "${pair#*:}" || continue
+    mkdir -p "$dir" && ln -sf "$(command -v "${pair#*:}")" "$dir/${pair%%:*}"
+  done
+  [ -d "$dir" ] && printf '%s' "$dir"
+}
+
+files_program() { # → yazi | ranger | nothing, from CCMUX_FILES (auto | yazi | ranger)
+  case $CCMUX_FILES in
+    yazi | ranger) has "$CCMUX_FILES" && printf '%s' "$CCMUX_FILES" ;;
+    *) if has yazi; then printf yazi; elif has ranger; then printf ranger; fi ;;
+  esac
+}
+
+mode_run_files() { # id dir
+  local conf shims prog
+  prog=$(files_program)
+  case $prog in
+    yazi)
+      shims=$(tool_shims); [ -n "$shims" ] && PATH=$shims:$PATH
+      conf=$(yazi_confdir "$1")
+      if [ -n "$conf" ]; then YAZI_CONFIG_HOME=$conf yazi "$2"; else yazi "$2"; fi ;;
+    ranger)
+      conf=$(ranger_confdir "$1")
+      if [ -n "$conf" ]; then ranger --confdir="$conf" "$2"; else ranger "$2"; fi ;;
+    *)
+      printf '\n  %sno file browser installed%s\n\n  yazi (recommended):  brew install yazi fd fzf ripgrep\n  or ranger:           brew install ranger\n\n  prefix %s: shell · prefix %s: diff\n' "$B" "$R" "$(mode_key shell)" "$(mode_key diff)"
+      wait_key ;;
+  esac
 }
 
 mode_run_git() { # id dir

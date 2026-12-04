@@ -32,7 +32,9 @@ ccmux_init() {
   : "${CCMUX_NOTIFY:=1}"               # desktop notifications: 1 | 0 | always
   : "${CCMUX_USER_TMUX_CONF:=1}"       # source ~/.tmux.conf first
   : "${CCMUX_EDIT_POPUP:=1}"           # open the editor in a tmux popup
-  : "${CCMUX_RANGER_EDIT_RULES:=1}"    # ranger opens yaml/toml/ts/... in the editor (see ranger_confdir)
+  : "${CCMUX_FILES:=auto}"             # files tab: auto (yazi, else ranger) | yazi | ranger
+  : "${CCMUX_YAZI_RATIO=1,2,4}"       # yazi columns: parent, files, preview; empty = yazi's own
+  : "${CCMUX_EDIT_RULES:=${CCMUX_RANGER_EDIT_RULES:-1}}" # yazi/ranger open yaml/toml/ts/... in the editor
   : "${CCMUX_ALT_KEYS:=1}"             # prefix-less Alt-j/k/h/l/n/1-9 (see usage)
   : "${CCMUX_ARROW_KEYS:=1}"           # Alt-arrows = Alt-k/j/h/l (takes Alt-arrows from claude)
   : "${CCMUX_PREFIX:=}"                # e.g. C-Space; empty = keep your tmux prefix

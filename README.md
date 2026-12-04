@@ -8,7 +8,7 @@ A tmux-based multiplexer for Claude Code sessions. Plain bash 3.2+ (macOS's stoc
                      │  (claude code for the active     │ go.mod   util.go
 ▌ 1 api            ✕ │   session)                       │ README
     ⠹ running · 12s  │                                  │
-                     │                                  │  (ranger / lazygit /
+                     │                                  │  (yazi / lazygit /  
   2 web            ✕ │                                  │   delta diff / shell,
     ⚠ needs input    │                                  │   rooted at the session
     Bash             │                                  │   directory)
@@ -24,10 +24,10 @@ A tmux-based multiplexer for Claude Code sessions. Plain bash 3.2+ (macOS's stoc
   Below them, **history**: your recent Claude Code conversations from any directory. Click one
   (or ⏎) to continue it as a new session in its own directory; click ≡ (or `p`) to read it in a popup.
 - **Middle**: the active session's Claude Code.
-- **Right**: per-session workspace pane: `files` (ranger), `git` (lazygit), `diff` (git diff via
+- **Right**: per-session workspace pane: `files` (yazi, or ranger), `git` (lazygit), `diff` (git diff via
   delta), or `shell`. Click the tabs at the top of the right pane to change it.
 - Switching swaps both the middle and right panes, so every session keeps its own claude
-  process, scrollback, ranger position, etc.
+  process, scrollback, file browser position, etc.
 - Hover highlights sessions, the ✕ and the tabs; terminals with pointer-shape support (kitty,
   Ghostty, iTerm2, foot) also show a hand pointer. tmux never tells a pane the mouse left it, so a
   hover clears on focus change, ~1s after leaving through an edge, or after ~5s idle.
@@ -40,11 +40,11 @@ A tmux-based multiplexer for Claude Code sessions. Plain bash 3.2+ (macOS's stoc
 
 ```sh
 ./install.sh          # installs to ~/.local/bin and ~/.local/lib/ccmux (PREFIX=/usr/local ./install.sh for /usr/local)
-./install.sh --deps   # also installs tmux ranger lazygit git-delta (brew/apt/dnf/pacman)
+./install.sh --deps   # also installs tmux yazi fd fzf ripgrep lazygit git-delta (brew/apt/dnf/pacman)
 ccmux doctor          # check what's available
 ```
 
-Requires `tmux` ≥ 3.2 and `claude`. `ranger`, `lazygit`, `delta` are optional (fallbacks are used).
+Requires `tmux` ≥ 3.2 and `claude`. `yazi` (or `ranger`), `lazygit`, `delta` are optional (fallbacks are used).
 
 ## Use
 
@@ -90,12 +90,19 @@ with `--resume`/`--session-id`), or it was written to in the last two minutes. R
 at the end; after you quit it, `c` continues the conversation. `CCMUX_HISTORY` sets how many are listed
 (default 40, `0` hides the section). Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default).
 
-Files opened from ranger (or lazygit's `e`) open in your `$VISUAL`/`$EDITOR` inside a large
+The `files` tab runs **yazi** when it is installed, else ranger (`CCMUX_FILES=yazi|ranger` picks one).
+In yazi, `s` finds files by name with `fd`, `S` searches their contents with `rg`, and `z` jumps with
+`fzf`/`zoxide`. Where `fd` is only installed as `fdfind` (Debian/Ubuntu), ccmux links it as `fd` for yazi. The right pane is narrow, so ccmux gives yazi's preview column more room (`CCMUX_YAZI_RATIO`, default
+`1,2,4` for parent folder, file list, preview; empty keeps yazi's own, as does a `[mgr]` section in your
+`yazi.toml`).
+
+Files opened from yazi, ranger or lazygit's `e` open in your `$VISUAL`/`$EDITOR` inside a large
 tmux popup, so you aren't editing in the narrow right pane. Set `CCMUX_EDIT_POPUP=0` to edit in place.
-Ranger's own rules only send `text/*` files to the editor and pass others (`.yml`, `.toml`, `.ts`,
-`.env`, `Dockerfile`...) to `xdg-open`/`open`, so inside ccmux ranger runs with a config dir that adds
-editor rules for those ahead of your `~/.config/ranger/rifle.conf`. The rest of your ranger config is
-used as is, and ranger outside ccmux is unchanged. `CCMUX_RANGER_EDIT_RULES=0` turns this off.
+Yazi and ranger only send `text/*` and a few other types to the editor and pass the rest (`.yml`,
+`.toml`, `.ts`, `.env`, `Dockerfile`...) to `xdg-open`/`open`, so inside ccmux they run with a config
+dir that puts editor rules for those in front of your own config (`~/.config/yazi/yazi.toml`,
+`~/.config/ranger/rifle.conf`). The rest of your config is used as is, and outside ccmux nothing
+changes. A `yazi.toml` with its own `[open]` table is used unchanged. `CCMUX_EDIT_RULES=0` turns this off.
 
 When claude exits, its pane offers to **r**esume the same conversation (`--resume <id>`),
 start a **n**ew one, open a **s**hell, or close the session (**x**).
@@ -116,7 +123,8 @@ start a **n**ew one, open a **s**hell, or close the session (**x**).
 
 `~/.config/ccmux/config` (bash, created by the installer, see `ccmux.conf.example`):
 `CCMUX_CLAUDE_CMD`, `CCMUX_SIDEBAR_WIDTH`, `CCMUX_RIGHT_WIDTH`, `CCMUX_DEFAULT_MODE`,
-`CCMUX_NOTIFY` (`1`/`0`/`always`), `CCMUX_USER_TMUX_CONF`, `CCMUX_EDIT_POPUP`, `CCMUX_ALT_KEYS`,
+`CCMUX_NOTIFY` (`1`/`0`/`always`), `CCMUX_USER_TMUX_CONF`, `CCMUX_EDIT_POPUP`, `CCMUX_FILES`,
+`CCMUX_EDIT_RULES`, `CCMUX_YAZI_RATIO`, `CCMUX_ALT_KEYS`,
 `CCMUX_PREFIX`, `CCMUX_POINTER`, `CCMUX_FOCUS_RESIZE`, `CCMUX_HISTORY`.
 
 ## Known limitations

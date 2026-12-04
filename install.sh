@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install ccmux.
 #   ./install.sh                 install to ~/.local/bin + ~/.local/lib/ccmux (or under $PREFIX)
-#   ./install.sh --deps          also install tmux/ranger/lazygit/delta via brew/apt/dnf/pacman
+#   ./install.sh --deps          also install tmux/yazi/fd/fzf/ripgrep/lazygit/delta via brew/apt/dnf/pacman
+#                                (ranger where the package manager has no yazi)
 #   ./install.sh --uninstall     remove it
 set -e
 
@@ -16,19 +17,21 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 install_deps() {
   if has brew; then
-    say "brew install tmux ranger lazygit git-delta"
-    brew install tmux ranger lazygit git-delta
+    say "brew install tmux yazi fd fzf ripgrep lazygit git-delta"
+    brew install tmux yazi fd fzf ripgrep lazygit git-delta
   elif has apt-get; then
-    say "apt-get install tmux ranger lazygit git-delta"
-    sudo apt-get install -y tmux ranger lazygit git-delta ||
-      sudo apt-get install -y tmux ranger git-delta ||
+    # yazi is only in newer Debian/Ubuntu releases: ranger otherwise
+    say "apt-get install tmux yazi fd-find fzf ripgrep lazygit git-delta"
+    sudo apt-get install -y tmux yazi fd-find fzf ripgrep lazygit git-delta ||
+      sudo apt-get install -y tmux ranger fd-find fzf ripgrep git-delta ||
       sudo apt-get install -y tmux ranger
   elif has dnf; then
-    sudo dnf install -y tmux ranger git-delta lazygit || sudo dnf install -y tmux ranger
+    sudo dnf install -y tmux yazi fd-find fzf ripgrep git-delta lazygit ||
+      sudo dnf install -y tmux ranger fd-find fzf ripgrep || sudo dnf install -y tmux ranger
   elif has pacman; then
-    sudo pacman -S --needed tmux ranger lazygit git-delta
+    sudo pacman -S --needed tmux yazi fd fzf ripgrep lazygit git-delta
   else
-    say "no supported package manager found; install tmux, ranger, lazygit and delta manually"
+    say "no supported package manager found; install tmux, yazi (or ranger), fd, fzf, ripgrep, lazygit and delta manually"
   fi
 }
 

@@ -27,7 +27,8 @@ cmd_stop() {
 cmd_doctor() {
   local c
   printf 'ccmux %s\n  script: %s\n  state:  %s\n  config: %s %s\n\n' "$CCMUX_VERSION" "$SELF" "$STATE" "$CONFIG_FILE" "$([ -f "$CONFIG_FILE" ] && echo '' || echo '(none)')"
-  for c in tmux "${CCMUX_CLAUDE_CMD%% *}" ranger lazygit delta git less; do
+  for c in tmux "${CCMUX_CLAUDE_CMD%% *}" yazi ranger fd fzf rg lazygit delta git less; do
+    [ "$c" = fd ] && ! has fd && has fdfind && c=fdfind
     if has "$c"; then printf '  ✓ %-8s %s\n' "$c" "$(command -v "$c")"
     else
       case $c in tmux | claude) printf '  ✗ %-8s MISSING (required)\n' "$c" ;; *) printf '  - %-8s not installed (optional)\n' "$c" ;; esac

@@ -19,13 +19,21 @@
 # Load your ~/.tmux.conf (prefix, colours...) before ccmux's own settings
 #CCMUX_USER_TMUX_CONF=1
 
-# Open files from ranger/lazygit in a large tmux popup instead of the narrow pane
+# File browser in the files tab: auto (yazi if installed, else ranger) | yazi | ranger
+#CCMUX_FILES=auto
+
+# Yazi's column widths in the files tab: parent folder, file list, preview.
+# Yazi's own default is 1,4,3; empty uses that (or your ~/.config/yazi [mgr]).
+#CCMUX_YAZI_RATIO=1,2,4
+
+# Open files from yazi/ranger/lazygit in a large tmux popup instead of the narrow pane
 #CCMUX_EDIT_POPUP=1
 
-# Inside ccmux, ranger opens text-like files that rifle would hand to
+# Inside ccmux, yazi and ranger open text-like files that they would hand to
 # xdg-open/open (yaml, toml, .ts, .env, Dockerfile...) in your editor too.
-# Your own ~/.config/ranger is used as is; these rules go in front of it.
-#CCMUX_RANGER_EDIT_RULES=1
+# Your own ~/.config/yazi and ~/.config/ranger are used as is; these rules go
+# in front of them. (CCMUX_RANGER_EDIT_RULES, the old name, still works.)
+#CCMUX_EDIT_RULES=1
 
 # Prefix-less keys: Alt-j/k next/prev session, Alt-h/l focus left/right,
 # Alt-1..9 jump to session, Alt-n new session, Alt-./Alt-, next/prev tab.

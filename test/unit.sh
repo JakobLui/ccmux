@@ -78,6 +78,56 @@ for m in $MODES; do
   is "key $k maps back to $m" "$MODE_REPLY" "$m"
 done
 check_not "mode_for_key rejects other keys" mode_for_key Z
+
+section "files tab"
+BIN=$TMP/bin; mkdir -p "$BIN"
+fake() { printf '#!/bin/sh\n%s\n' "${2:-exit 0}" >"$BIN/$1"; chmod +x "$BIN/$1"; }
+# a PATH of the basic tools only, so a real yazi, ranger, fd or bat can't leak in
+for c in sh sed grep ln mkdir rm cat chmod head; do ln -s "$(command -v "$c")" "$BIN/$c"; done
+OLDPATH=$PATH; PATH=$BIN
+is "neither installed: no program" "$(files_program)" ""
+fake ranger; is "auto falls back to ranger" "$(files_program)" ranger
+fake yazi 'printf "Yazi\n    Version: 26.9.1 (8dd895c 2026-09-01)\n    Rustc  : 1.98.0 (88d9e12a 2026-08-18)\n"'; is "auto prefers yazi" "$(files_program)" yazi
+is "CCMUX_FILES=ranger" "$(CCMUX_FILES=ranger files_program)" ranger
+rm "$BIN/ranger"; is "CCMUX_FILES=ranger, not installed" "$(CCMUX_FILES=ranger files_program)" ""
+export XDG_CONFIG_HOME=$TMP/xdg; YU=$XDG_CONFIG_HOME/yazi; unset YAZI_CONFIG_HOME
+C=$(yazi_confdir 001)
+check "no user config: yazi.toml with the editor rules" grep -q '^prepend_rules' "$C/yazi.toml"
+check "new yazi matches on url" grep -q '{ url = "\*\.{yml,' "$C/yazi.toml"
+check "new yazi: [mgr] with the ratio" grep -q '^\[mgr\]$' "$C/yazi.toml"
+check "a .ts file goes to the editor" grep -q 'tsx' "$C/yazi.toml"
+fake yazi 'printf "Yazi\n    Version: 25.4.8 (abc 2025-04-08)\n    Rustc  : 1.86.0 (x 2025-01-01)\n"'; C=$(yazi_confdir 001)
+check "old yazi, version on its own line, matches on name" grep -q '{ name = "\*\.{yml,' "$C/yazi.toml"
+fake yazi 'echo "Yazi 25.4.8 (abc 2025-04-08)"'; C=$(yazi_confdir 001)
+check "old yazi matches on name" grep -q '{ name = "\*\.{yml,' "$C/yazi.toml"
+check_not "old yazi gets no url key" grep -q 'url =' "$C/yazi.toml"
+check "old yazi: [manager] with the ratio" grep -q '^\[manager\]$' "$C/yazi.toml"
+fake yazi 'echo "Yazi 26.9.1"'
+mkdir -p "$YU"; printf '[mgr]\nshow_hidden = true\n' >"$YU/yazi.toml"; printf 'k\n' >"$YU/keymap.toml"
+C=$(yazi_confdir 001)
+check "the user's yazi.toml is kept" grep -q '^show_hidden = true' "$C/yazi.toml"
+check "with the rules after it" grep -q '^prepend_rules' "$C/yazi.toml"
+check "the user's other files are linked in" test -L "$C/keymap.toml"
+printf '[open]\nrules = []\n' >"$YU/yazi.toml"
+C=$(yazi_confdir 001)
+check_not "a user [open] table: no rules added" grep -q '^prepend_rules' "$C/yazi.toml"
+check "but the preview still gets room" grep -q '^ratio = \[ 1, 2, 4 \]$' "$C/yazi.toml"
+printf '[open]\nrules = []\n[mgr]\nratio = [1,1,1]\n' >"$YU/yazi.toml"
+is "user [open] and [mgr] tables: plain yazi" "$(yazi_confdir 001)" ""
+printf '[mgr]\nratio = [1,1,1]\n' >"$YU/yazi.toml"; C=$(yazi_confdir 001)
+is "a user [mgr] table: only theirs" "$(grep -c '^ratio' "$C/yazi.toml")" 1
+rm "$YU/yazi.toml"
+C=$(CCMUX_EDIT_RULES=0 yazi_confdir 001)
+check_not "CCMUX_EDIT_RULES=0: no rules" grep -q '^prepend_rules' "$C/yazi.toml"
+is "CCMUX_EDIT_RULES=0 and no ratio: plain yazi" "$(CCMUX_EDIT_RULES=0 CCMUX_YAZI_RATIO='' yazi_confdir 001)" ""
+C=$(CCMUX_YAZI_RATIO="0, 1,3" yazi_confdir 001)
+check "CCMUX_YAZI_RATIO is used" grep -q '^ratio = \[ 0, 1, 3 \]$' "$C/yazi.toml"
+is "a bad CCMUX_YAZI_RATIO is ignored" "$(CCMUX_EDIT_RULES=0 CCMUX_YAZI_RATIO='1];x' yazi_confdir 001)" ""
+unset XDG_CONFIG_HOME
+fake fdfind; S=$(tool_shims)
+check "fdfind is linked as fd" test -L "$S/fd"
+check_not "no bat link without batcat" test -e "$S/bat"
+PATH=$OLDPATH
 aset "$A" side_mode files
 is "side_cycle next" "$(side_cycle "$A" next)" git
 is "side_cycle prev wraps" "$(side_cycle "$A" prev)" shell

@@ -3,7 +3,7 @@
 #
 #   ┌ sessions ┬──────── claude ────────┬ files  git  diff  shell ┐
 #   │ ❯1 api   │                        │                         │
-#   │   ⠹ run  │  (active session's     │  (ranger / lazygit /    │
+#   │   ⠹ run  │  (active session's     │  (yazi / lazygit /      │
 #   │  2 web   │   claude code pane)    │   delta, rooted at the  │
 #   │   ! input│                        │   session's directory)  │
 #   └──────────┴────────────────────────┴─────────────────────────┘
